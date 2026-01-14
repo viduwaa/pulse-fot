@@ -8,7 +8,6 @@ import {
   FolderOpen,
   BarChart3,
   Settings,
-  ChevronDown,
   LogOut,
   Bell,
   Kanban,
@@ -22,7 +21,6 @@ import {
   UserCircle,
   ClipboardList,
 } from "lucide-react"
-import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -35,60 +33,54 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
-import type { ViewType, UserRole, Department } from "@/lib/types"
-import { ROLE_INFO } from "@/lib/types"
+import type { ViewType, UserRole } from "@/lib/access"
+import { ROLE_INFO } from "@/lib/access"
 import { CreateTaskModal } from "@/components/dashboard/shared/create-task-modal"
-
-interface SidebarProps {
-  currentView: ViewType
-  onNavigate: (view: ViewType) => void
-  userRole: UserRole
-  onRoleChange: (role: UserRole) => void
-  userDepartment?: Department
-}
+import { useRoleStore } from "@/lib/store/use-role-store"
+import { useAuth } from "@/lib/auth"
 
 const superadminNavItems = [
-  { id: "admin-dashboard" as ViewType, label: "Dashboard", icon: LayoutDashboard },
-  { id: "kanban" as ViewType, label: "Board", icon: Kanban },
-  { id: "tasks" as ViewType, label: "Tasks", icon: ListTodo, count: 12 },
-  { id: "workload" as ViewType, label: "Workload", icon: PieChart },
-  { id: "users" as ViewType, label: "User Management", icon: Users },
-  { id: "categories" as ViewType, label: "Categories", icon: FolderOpen },
-  { id: "reports" as ViewType, label: "Reports", icon: BarChart3 },
+  { id: "admin-dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "kanban", label: "Board", icon: Kanban },
+  { id: "tasks", label: "Tasks", icon: ListTodo, count: 12 },
+  { id: "workload", label: "Workload", icon: PieChart },
+  { id: "users", label: "User Management", icon: Users },
+  { id: "categories", label: "Categories", icon: FolderOpen },
+  { id: "reports", label: "Reports", icon: BarChart3 },
 ]
 
 const departmentHeadNavItems = [
-  { id: "admin-dashboard" as ViewType, label: "Dashboard", icon: LayoutDashboard },
-  { id: "kanban" as ViewType, label: "Board", icon: Kanban },
-  { id: "tasks" as ViewType, label: "Tasks", icon: ListTodo, count: 8 },
-  { id: "workload" as ViewType, label: "Workload", icon: PieChart },
-  { id: "users" as ViewType, label: "Dept. Users", icon: Users },
-  { id: "reports" as ViewType, label: "Reports", icon: BarChart3 },
+  { id: "admin-dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "kanban", label: "Board", icon: Kanban },
+  { id: "tasks", label: "Tasks", icon: ListTodo, count: 8 },
+  { id: "workload", label: "Workload", icon: PieChart },
+  { id: "users", label: "Dept. Users", icon: Users },
+  { id: "reports", label: "Reports", icon: BarChart3 },
 ]
 
 const projectLeaderNavItems = [
-  { id: "admin-dashboard" as ViewType, label: "My Projects", icon: Briefcase },
-  { id: "kanban" as ViewType, label: "Board", icon: Kanban },
-  { id: "tasks" as ViewType, label: "Project Tasks", icon: ListTodo, count: 6 },
-  { id: "users" as ViewType, label: "Team Members", icon: Users2 },
-  { id: "reports" as ViewType, label: "Project Report", icon: BarChart3 },
+  { id: "admin-dashboard", label: "My Projects", icon: Briefcase },
+  { id: "kanban", label: "Board", icon: Kanban },
+  { id: "tasks", label: "Project Tasks", icon: ListTodo, count: 6 },
+  { id: "users", label: "Team Members", icon: Users2 },
+  { id: "reports", label: "Project Report", icon: BarChart3 },
 ]
 
 const teamMemberNavItems = [
-  { id: "admin-dashboard" as ViewType, label: "My Dashboard", icon: LayoutDashboard },
-  { id: "kanban" as ViewType, label: "My Board", icon: Kanban },
-  { id: "tasks" as ViewType, label: "My Tasks", icon: ListTodo, count: 8 },
-  { id: "reports" as ViewType, label: "My Analytics", icon: BarChart3 },
+  { id: "admin-dashboard", label: "My Dashboard", icon: LayoutDashboard },
+  { id: "kanban", label: "My Board", icon: Kanban },
+  { id: "tasks", label: "My Tasks", icon: ListTodo, count: 8 },
+  { id: "reports", label: "My Analytics", icon: BarChart3 },
 ]
 
 const staffAdminNavItems = [
-  { id: "users" as ViewType, label: "Users", icon: Users },
-  { id: "settings" as ViewType, label: "System Settings", icon: Settings },
+  { id: "users", label: "Users", icon: Users },
+  { id: "settings", label: "System Settings", icon: Settings },
 ]
 
-const commonSystemItems = [{ id: "profile" as ViewType, label: "User Profile", icon: UserCircle }]
+const commonSystemItems = [{ id: "profile", label: "User Profile", icon: UserCircle }]
 
-const adminSystemItems = [{ id: "settings" as ViewType, label: "System Settings", icon: Settings }]
+const adminSystemItems = [{ id: "settings", label: "System Settings", icon: Settings }]
 
 const roleIcons: Record<UserRole, typeof Shield> = {
   super_admin: Crown,
@@ -106,8 +98,15 @@ const roleColors: Record<UserRole, string> = {
   staff_admin: "bg-amber-500 text-white",
 }
 
-export function Sidebar({ currentView, onNavigate, userRole, onRoleChange, userDepartment = "IT" }: SidebarProps) {
-  const router = useRouter()
+export function Sidebar() {
+  const { profile, signOut } = useAuth()
+  const {
+    currentView,
+    userRole,
+    userDepartment,
+    setNavigate,
+  } = useRoleStore()
+
   const roleInfo = ROLE_INFO[userRole]
   const isSuperAdmin = roleInfo.isSuperAdmin
   const isAdmin = roleInfo.isAdmin
@@ -126,22 +125,30 @@ export function Sidebar({ currentView, onNavigate, userRole, onRoleChange, userD
           : teamMemberNavItems
 
   const systemItems = isStaffAdmin
-    ? [{ id: "profile" as ViewType, label: "User Profile", icon: UserCircle }]
+    ? [{ id: "profile", label: "User Profile", icon: UserCircle }]
     : isSuperAdmin || isAdmin
       ? [...commonSystemItems, ...adminSystemItems]
       : commonSystemItems
 
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false)
 
-  const handleLogout = () => {
-    router.push("/login")
+  const handleLogout = async () => {
+    await signOut()
+    window.location.href = '/login'
   }
 
   const RoleIcon = roleIcons[userRole]
 
+  // Get user display info from profile or fallback
+  const displayName = profile?.fullName || profile?.firstName || 'User'
+  const displayInitials = profile
+    ? `${profile.firstName?.[0] || ''}${profile.lastName?.[0] || ''}`.toUpperCase()
+    : 'U'
+  const displayDepartment = profile?.departmentCode || userDepartment
+
   return (
     <>
-      <aside className="w-64 bg-sidebar text-sidebar-foreground flex flex-col border-r border-sidebar-border">
+      <aside className="w-64 bg-sidebar text-sidebar-foreground flex flex-col border-r border-sidebar-border gradient-mesh noise-overlay">
         {/* Logo/Brand */}
         <div className="h-16 flex items-center px-4 border-b border-sidebar-border">
           <div className="flex items-center gap-3">
@@ -149,7 +156,7 @@ export function Sidebar({ currentView, onNavigate, userRole, onRoleChange, userD
               <Zap className="w-5 h-5 text-primary-foreground" />
             </div>
             <div>
-              <h1 className="text-base font-semibold text-sidebar-foreground font-[family-name:var(--font-display)]">
+              <h1 className="text-base font-semibold text-sidebar-foreground font-display">
                 Pulse
               </h1>
               <p className="text-[11px] text-sidebar-muted">Faculty of Technology</p>
@@ -170,51 +177,15 @@ export function Sidebar({ currentView, onNavigate, userRole, onRoleChange, userD
           </div>
         )}
 
+        {/* Role Display (Read-only) */}
         <div className="px-3 py-3 border-b border-sidebar-border">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                className="w-full justify-between text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-              >
-                <span className="flex items-center gap-2">
-                  <Badge className={cn("text-xs gap-1", roleColors[userRole])}>
-                    <RoleIcon className="w-3 h-3" />
-                    {roleInfo.label}
-                  </Badge>
-                </span>
-                <ChevronDown className="w-4 h-4 text-sidebar-muted" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
-              <DropdownMenuLabel>Switch Role View </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onRoleChange("super_admin")} className="gap-2">
-                <Crown className="w-4 h-4" />
-                Super Admin
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onRoleChange("admin")} className="gap-2">
-                <Users className="w-4 h-4" />
-                Admin
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onRoleChange("project_leader")} className="gap-2">
-                <Briefcase className="w-4 h-4" />
-                Project Leader
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onRoleChange("team_member")} className="gap-2">
-                <Users2 className="w-4 h-4" />
-                Team Member
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onRoleChange("staff_admin")} className="gap-2">
-                <ClipboardList className="w-4 h-4" />
-                Staff Admin
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex items-center gap-2 px-3 py-2">
+            <Badge className={cn("text-xs gap-1", roleColors[userRole])}>
+              <RoleIcon className="w-3 h-3" />
+              {roleInfo.label}
+            </Badge>
+            <span className="text-xs text-sidebar-muted">• {displayDepartment}</span>
+          </div>
         </div>
 
         {/* Navigation */}
@@ -241,7 +212,7 @@ export function Sidebar({ currentView, onNavigate, userRole, onRoleChange, userD
               return (
                 <button
                   key={item.id}
-                  onClick={() => onNavigate(item.id)}
+                  onClick={() => setNavigate(item.id as ViewType)}
                   className={cn(
                     "w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all duration-200",
                     isActive
@@ -251,11 +222,11 @@ export function Sidebar({ currentView, onNavigate, userRole, onRoleChange, userD
                 >
                   <Icon className={cn("w-4 h-4", isActive && "text-primary")} />
                   {item.label}
-                  {"count" in item && item.count && (
+                  {("count" in item && (item as { count?: number }).count) ? (
                     <Badge variant="secondary" className="ml-auto text-[10px] bg-primary/20 text-primary border-0">
-                      {item.count}
+                      {(item as { count?: number }).count}
                     </Badge>
-                  )}
+                  ) : null}
                 </button>
               )
             })}
@@ -270,7 +241,7 @@ export function Sidebar({ currentView, onNavigate, userRole, onRoleChange, userD
               return (
                 <button
                   key={item.id}
-                  onClick={() => onNavigate(item.id)}
+                  onClick={() => setNavigate(item.id as ViewType)}
                   className={cn(
                     "w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all duration-200",
                     isActive
@@ -290,21 +261,23 @@ export function Sidebar({ currentView, onNavigate, userRole, onRoleChange, userD
         <div className="p-3 border-t border-sidebar-border">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="w-full flex items-center gap-3 p-2 rounded-md hover:bg-sidebar-accent transition-colors">
+              <button className="w-full flex items-center gap-3 p-2 rounded-md hover:bg-sidebar-accent transition-colors text-left">
                 <Avatar className="w-9 h-9 border-2 border-sidebar-border">
-                  <AvatarImage src="/professor-avatar.png" />
-                  <AvatarFallback className="bg-primary/20 text-primary text-xs font-semibold">DS</AvatarFallback>
+                  <AvatarImage src={profile?.avatarUrl || undefined} />
+                  <AvatarFallback className="bg-primary/20 text-primary text-xs font-semibold">
+                    {displayInitials}
+                  </AvatarFallback>
                 </Avatar>
-                <div className="flex-1 text-left">
-                  <p className="text-sm font-medium text-sidebar-foreground">Dr. Silva</p>
-                  <p className="text-[11px] text-sidebar-muted">IT Department</p>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-sidebar-foreground truncate">{displayName}</p>
+                  <p className="text-[11px] text-sidebar-muted truncate">{displayDepartment} Department</p>
                 </div>
                 <button
                   onClick={(e) => {
                     e.stopPropagation()
-                    onNavigate("notifications")
+                    setNavigate("notifications")
                   }}
-                  className="relative p-1 hover:bg-sidebar-accent rounded"
+                  className="relative p-1 hover:bg-sidebar-accent rounded flex-shrink-0"
                 >
                   <Bell className="w-4 h-4 text-sidebar-muted" />
                   <span className="absolute -top-1 -right-1 w-2 h-2 bg-destructive rounded-full animate-pulse-ring" />
@@ -314,8 +287,8 @@ export function Sidebar({ currentView, onNavigate, userRole, onRoleChange, userD
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel>My Account</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onNavigate("profile")}>Profile Settings</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onNavigate("notifications")}>
+              <DropdownMenuItem onClick={() => setNavigate("profile")}>Profile Settings</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setNavigate("notifications")}>
                 Notifications
                 <Badge variant="destructive" className="ml-auto text-xs">
                   7

@@ -43,12 +43,14 @@ import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import { CreateTaskModal } from "@/components/dashboard/shared/create-task-modal"
 import { TaskStatusLegend, type TaskCardData } from "@/components/dashboard/shared/task-card"
-import { type Department, getDepartmentInfo, getTaskStatusColor } from "@/lib/types"
+import { type UserRole, type Department } from "@/lib/access"
+import { getDepartmentInfo } from "@/lib/types/department"
+import { getTaskStatusColor } from "@/lib/types/task"
 import { Separator } from "@/components/ui/separator"
 
 interface TasksViewProps {
   onTaskSelect: (taskId: string) => void
-  userRole?: "admin" | "team-member"
+  currentUserRole?: UserRole
 }
 
 const allTasks: TaskCardData[] = [
@@ -158,7 +160,7 @@ const allTasks: TaskCardData[] = [
   },
 ]
 
-export function TasksView({ onTaskSelect, userRole = "admin" }: TasksViewProps) {
+export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksViewProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [departmentFilter, setDepartmentFilter] = useState("all")
   const [categoryFilter, setCategoryFilter] = useState("all")
@@ -187,7 +189,7 @@ export function TasksView({ onTaskSelect, userRole = "admin" }: TasksViewProps) 
         task.status === "completed",
       )
       if (statusFilter === "delayed") matchesStatus = statusColor === "delayed"
-      else if (statusFilter === "near") matchesStatus = statusColor === "near"
+      else if (statusFilter === "near") matchesStatus = statusColor === "near-deadline"
       else if (statusFilter === "ongoing") matchesStatus = statusColor === "ongoing"
       else if (statusFilter === "completed") matchesStatus = statusColor === "completed"
     }
@@ -197,7 +199,7 @@ export function TasksView({ onTaskSelect, userRole = "admin" }: TasksViewProps) 
 
   const sortedTasks = useMemo(() => {
     return [...filteredTasks].sort((a, b) => {
-      const statusOrder = { delayed: 0, near: 1, ongoing: 2, completed: 3 }
+      const statusOrder = { delayed: 0, "near-deadline": 1, ongoing: 2, completed: 3 }
 
       const aDeadline = a.deadlineDate instanceof Date ? a.deadlineDate : new Date(a.deadlineDate)
       const aStatusColor = getTaskStatusColor(
@@ -263,7 +265,7 @@ export function TasksView({ onTaskSelect, userRole = "admin" }: TasksViewProps) 
     switch (statusColor) {
       case "delayed":
         return "bg-destructive/5 border-l-destructive hover:bg-destructive/10"
-      case "near":
+      case "near-deadline":
         return "bg-warning/5 border-l-warning hover:bg-warning/10"
       case "ongoing":
         return "bg-primary/5 border-l-primary hover:bg-primary/10"
@@ -314,7 +316,7 @@ export function TasksView({ onTaskSelect, userRole = "admin" }: TasksViewProps) 
                 <td className="py-4 px-4">
                   <div className="flex items-center justify-center">
                     {statusColor === "delayed" && <AlertCircle className="w-5 h-5 text-destructive" />}
-                    {statusColor === "near" && <Timer className="w-5 h-5 text-warning" />}
+                    {statusColor === "near-deadline" && <Timer className="w-5 h-5 text-warning" />}
                     {statusColor === "ongoing" && <Circle className="w-5 h-5 text-primary" />}
                     {statusColor === "completed" && <CheckCircle2 className="w-5 h-5 text-success" />}
                   </div>
@@ -424,10 +426,10 @@ export function TasksView({ onTaskSelect, userRole = "admin" }: TasksViewProps) 
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-foreground font-[family-name:var(--font-display)]">Task Management</h1>
+          <h1 className="text-3xl font-bold text-foreground font-display">Task Management</h1>
           <p className="text-muted-foreground mt-1">Manage and track all university tasks efficiently</p>
         </div>
-        {userRole === "admin" && (
+        {currentUserRole === "admin" && (
           <Button className="gap-2 shadow-sm" onClick={() => setIsCreateModalOpen(true)}>
             <Plus className="w-4 h-4" />
             New Task
@@ -555,10 +557,6 @@ export function TasksView({ onTaskSelect, userRole = "admin" }: TasksViewProps) 
       <CreateTaskModal
         open={isCreateModalOpen}
         onOpenChange={setIsCreateModalOpen}
-        onCreateTask={(task) => {
-          console.log("Task created:", task)
-          setIsCreateModalOpen(false)
-        }}
       />
 
       {/* Delay Request Dialog */}

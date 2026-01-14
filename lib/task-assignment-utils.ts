@@ -2,6 +2,7 @@ import type { UserRole, Department } from "./types"
 import { ROLE_INFO } from "./types"
 
 export interface TaskAssignmentContext {
+  userId: string
   userRole: UserRole
   userDepartment: Department
   userProjectIds: string[]

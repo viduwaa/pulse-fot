@@ -201,10 +201,6 @@ const roleUsers: Record<UserRole, RoleUser[]> = {
       recentTasks: [],
     },
   ],
-  dean: [],
-  developer: [],
-  department_head: [],
-  lecturer: [],
 }
 
 function getTaskStatusStyles(status: string) {

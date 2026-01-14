@@ -90,7 +90,7 @@ export function TaskCard({
         </div>
       )
     }
-    if (statusColor === "near") {
+    if (statusColor === "near-deadline") {
       return null
     }
     if (statusColor === "completed") {

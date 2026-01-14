@@ -281,7 +281,6 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
     notes: "",
     // Added new fields for create user modal
     status: "active",
-    lecturerType: "permanent" as LecturerType, // Default lecturer type for new user
   })
 
   const [newRole, setNewRole] = useState<UserRole>("team_member") // Default changed to team_member
@@ -379,7 +378,6 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
       specialization: "",
       notes: "",
       status: "active", // Reset status
-      lecturerType: "permanent", // Reset lecturer type
     })
   }
 
@@ -453,7 +451,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
         role: "team_member",
         department: currentUserDepartment, // Pre-fill with staff admin's department
         status: "active",
-        lecturerType: "permanent", // Default lecturer type for new user
+        lecturerType: "junior",
         employeeId: "",
         joinDate: new Date().toISOString().split("T")[0],
         address: "",
@@ -477,7 +475,6 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
         specialization: "",
         notes: "",
         status: "active",
-        lecturerType: "permanent",
       })
     }
     setIsCreateModalOpen(true)
@@ -1079,15 +1076,15 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                     <SelectContent>
                       {isStaffAdmin && currentUserDepartment
                         ? DEPARTMENTS.filter((dept) => dept.code === currentUserDepartment).map((dept) => (
-                            <SelectItem key={dept.code} value={dept.code}>
-                              {dept.name} - {dept.fullName}
-                            </SelectItem>
-                          ))
+                          <SelectItem key={dept.code} value={dept.code}>
+                            {dept.name} - {dept.fullName}
+                          </SelectItem>
+                        ))
                         : DEPARTMENTS.map((dept) => (
-                            <SelectItem key={dept.code} value={dept.code}>
-                              {dept.name} - {dept.fullName}
-                            </SelectItem>
-                          ))}
+                          <SelectItem key={dept.code} value={dept.code}>
+                            {dept.name} - {dept.fullName}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                   {isStaffAdmin && currentUserDepartment && (
@@ -1670,7 +1667,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
       </Dialog>
 
       {/* View User Details Dialog - Now superseded by the User Panel */}
-      <Dialog open={false} onOpenChange={() => {}} className="hidden">
+      <Dialog open={false} onOpenChange={() => { }}>
         <DialogContent className="sm:max-w-[600px]">
           <DialogHeader>
             <DialogTitle>User Details</DialogTitle>
@@ -1735,7 +1732,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
             </div>
           )}
           <DialogFooter>
-            <Button onClick={() => {}}>Close</Button>
+            <Button onClick={() => { }}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

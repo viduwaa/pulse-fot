@@ -238,6 +238,7 @@ interface Subject {
   year: string
   semester: string
   credits: number
+  type: "Compulsory" | "Optional"
   lecturerId: string
   lecturerName: string
   isActive: boolean
@@ -254,6 +255,7 @@ const initialSubjects: Subject[] = [
     year: "3",
     semester: "1",
     credits: 3,
+    type: "Compulsory",
     lecturerId: "1",
     lecturerName: "Dr. Perera",
     isActive: true,
@@ -296,13 +298,24 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
   const [subjectSearch, setSubjectSearch] = useState("")
   const [subjectDeptFilter, setSubjectDeptFilter] = useState<string>("all")
   const [isSubjectDialogOpen, setIsSubjectDialogOpen] = useState(false)
-  const [newSubject, setNewSubject] = useState({
+  const [newSubject, setNewSubject] = useState<{
+    code: string
+    name: string
+    department: Department
+    year: string
+    semester: string
+    credits: number
+    type: "Compulsory" | "Optional"
+    lecturerId: string
+    lecturerName: string
+  }>({
     code: "",
     name: "",
     department: currentUserDepartment, // Initialize with current user's department
     year: "1",
     semester: "1",
     credits: 3,
+    type: "Compulsory",
     lecturerId: "",
     lecturerName: "",
   })
@@ -406,13 +419,16 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
 
   // Import subjects
   const handleImport = () => {
-    const newSubjects = parsedSubjects.map((subject, index) => ({
+    const newSubjects: Subject[] = parsedSubjects.map((subject, index) => ({
       id: `imported-${Date.now()}-${index}`,
-      ...subject,
-      department: selectedDepartment,
-      year: selectedYear.toString(), // Ensure year is string
-      semester: selectedSemester.toString(), // Ensure semester is string
-      lecturerId: "", // Default values for new fields
+      code: subject.code,
+      name: subject.name,
+      credits: subject.credits,
+      type: (subject.type === "Optional" ? "Optional" : "Compulsory") as "Compulsory" | "Optional",
+      department: selectedDepartment as Department,
+      year: selectedYear.toString(),
+      semester: selectedSemester.toString(),
+      lecturerId: "",
       lecturerName: "",
       isActive: true,
       enrollmentCount: 0,
@@ -483,12 +499,12 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
         prev.map((t) =>
           t.id === editingTemplate.id
             ? {
-                ...t,
-                name: newTemplate.name,
-                description: newTemplate.description,
-                category: newTemplate.category,
-                subtasks: newTemplate.subtasks,
-              }
+              ...t,
+              name: newTemplate.name,
+              description: newTemplate.description,
+              category: newTemplate.category,
+              subtasks: newTemplate.subtasks,
+            }
             : t,
         ),
       )
@@ -537,12 +553,12 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
         prev.map((s) =>
           s.id === editingSubject.id
             ? {
-                ...s,
-                ...newSubject,
-                // Ensure all required fields from Subject interface are present
-                isActive: s.isActive, // Keep existing status
-                enrollmentCount: s.enrollmentCount, // Keep existing count
-              }
+              ...s,
+              ...newSubject,
+              // Ensure all required fields from Subject interface are present
+              isActive: s.isActive, // Keep existing status
+              enrollmentCount: s.enrollmentCount, // Keep existing count
+            }
             : s,
         ),
       )
@@ -566,6 +582,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
       year: "1",
       semester: "1",
       credits: 3,
+      type: "Compulsory",
       lecturerId: "",
       lecturerName: "",
     })
@@ -581,6 +598,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
       year: subject.year,
       semester: subject.semester,
       credits: subject.credits,
+      type: subject.type,
       lecturerId: subject.lecturerId,
       lecturerName: subject.lecturerName,
     })
@@ -1063,7 +1081,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                               <Label>Type</Label>
                               <Select
                                 value={newSubject.type}
-                                onValueChange={(val) => setNewSubject({ ...newSubject, type: val })}
+                                onValueChange={(val) => setNewSubject({ ...newSubject, type: val as "Compulsory" | "Optional" })}
                               >
                                 <SelectTrigger>
                                   <SelectValue placeholder="Select type" />

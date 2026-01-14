@@ -459,11 +459,11 @@ export function TaskDetailView({
       prev.map((s) =>
         s.id === subtaskToComplete.id
           ? {
-              ...s,
-              completed: true,
-              completionComment: completionComment.trim() || undefined,
-              completedAt: new Date().toISOString(),
-            }
+            ...s,
+            completed: true,
+            completionComment: completionComment.trim() || undefined,
+            completedAt: new Date().toISOString(),
+          }
           : s,
       ),
     )
@@ -899,10 +899,6 @@ export function TaskDetailView({
                 assignments={assignments}
                 currentUserId={currentUserId}
                 currentUserRole={currentUserRole}
-                currentUserDepartment="IT"
-                onDelegate={handleDelegate}
-                onStatusChange={handleAssignmentStatusChange}
-                onRemoveAssignee={handleRemoveAssignee}
               />
             </TabsContent>
 

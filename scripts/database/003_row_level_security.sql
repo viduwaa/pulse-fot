@@ -27,47 +27,49 @@ ALTER TABLE channel_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
 
 -- =============================================
--- HELPER FUNCTIONS
+-- HELPER FUNCTIONS (in public schema)
 -- =============================================
+-- Note: We use public schema because Supabase Cloud 
+-- doesn't allow modifying the auth schema
 
--- Get current user's ID from JWT
-CREATE OR REPLACE FUNCTION auth.user_id()
+-- Get current user's ID from JWT (using Supabase's auth.uid())
+CREATE OR REPLACE FUNCTION public.current_user_id()
 RETURNS UUID AS $$
   SELECT COALESCE(
-    current_setting('request.jwt.claims', true)::json->>'sub',
-    current_setting('app.current_user_id', true)
-  )::UUID;
-$$ LANGUAGE SQL STABLE;
+    auth.uid(),  -- Supabase built-in function
+    current_setting('app.current_user_id', true)::UUID
+  );
+$$ LANGUAGE SQL STABLE SECURITY DEFINER;
 
 -- Get current user's role
-CREATE OR REPLACE FUNCTION auth.user_role()
+CREATE OR REPLACE FUNCTION public.current_user_role()
 RETURNS user_role AS $$
-  SELECT role FROM users WHERE id = auth.user_id();
-$$ LANGUAGE SQL STABLE;
+  SELECT role FROM users WHERE id = public.current_user_id();
+$$ LANGUAGE SQL STABLE SECURITY DEFINER;
 
 -- Get current user's department
-CREATE OR REPLACE FUNCTION auth.user_department()
+CREATE OR REPLACE FUNCTION public.current_user_department()
 RETURNS UUID AS $$
-  SELECT department_id FROM users WHERE id = auth.user_id();
-$$ LANGUAGE SQL STABLE;
+  SELECT department_id FROM users WHERE id = public.current_user_id();
+$$ LANGUAGE SQL STABLE SECURITY DEFINER;
 
 -- Check if user is super admin
-CREATE OR REPLACE FUNCTION auth.is_super_admin()
+CREATE OR REPLACE FUNCTION public.is_super_admin()
 RETURNS BOOLEAN AS $$
-  SELECT auth.user_role() = 'super_admin';
-$$ LANGUAGE SQL STABLE;
+  SELECT public.current_user_role() = 'super_admin';
+$$ LANGUAGE SQL STABLE SECURITY DEFINER;
 
 -- Check if user is admin (includes super_admin)
-CREATE OR REPLACE FUNCTION auth.is_admin()
+CREATE OR REPLACE FUNCTION public.is_admin()
 RETURNS BOOLEAN AS $$
-  SELECT auth.user_role() IN ('super_admin', 'admin');
-$$ LANGUAGE SQL STABLE;
+  SELECT public.current_user_role() IN ('super_admin', 'admin');
+$$ LANGUAGE SQL STABLE SECURITY DEFINER;
 
 -- Check if user is staff admin
-CREATE OR REPLACE FUNCTION auth.is_staff_admin()
+CREATE OR REPLACE FUNCTION public.is_staff_admin()
 RETURNS BOOLEAN AS $$
-  SELECT auth.user_role() = 'staff_admin';
-$$ LANGUAGE SQL STABLE;
+  SELECT public.current_user_role() = 'staff_admin';
+$$ LANGUAGE SQL STABLE SECURITY DEFINER;
 
 -- =============================================
 -- USERS POLICIES
@@ -77,40 +79,40 @@ $$ LANGUAGE SQL STABLE;
 CREATE POLICY users_super_admin ON users
   FOR ALL
   TO authenticated
-  USING (auth.is_super_admin())
-  WITH CHECK (auth.is_super_admin());
+  USING (public.is_super_admin())
+  WITH CHECK (public.is_super_admin());
 
 -- Admin/Staff Admin: view and manage department users
 CREATE POLICY users_admin_select ON users
   FOR SELECT
   TO authenticated
   USING (
-    auth.is_admin() OR 
-    (auth.is_staff_admin() AND department_id = auth.user_department()) OR
-    id = auth.user_id()  -- Users can always see themselves
+    public.is_admin() OR 
+    (public.is_staff_admin() AND department_id = public.current_user_department()) OR
+    id = public.current_user_id()  -- Users can always see themselves
   );
 
 CREATE POLICY users_admin_insert ON users
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    auth.is_super_admin() OR
-    (auth.is_admin() AND department_id = auth.user_department()) OR
-    (auth.is_staff_admin() AND department_id = auth.user_department())
+    public.is_super_admin() OR
+    (public.is_admin() AND department_id = public.current_user_department()) OR
+    (public.is_staff_admin() AND department_id = public.current_user_department())
   );
 
 CREATE POLICY users_admin_update ON users
   FOR UPDATE
   TO authenticated
   USING (
-    auth.is_super_admin() OR
-    (auth.is_admin() AND department_id = auth.user_department()) OR
-    id = auth.user_id()  -- Users can update their own profile
+    public.is_super_admin() OR
+    (public.is_admin() AND department_id = public.current_user_department()) OR
+    id = public.current_user_id()  -- Users can update their own profile
   )
   WITH CHECK (
-    auth.is_super_admin() OR
-    (auth.is_admin() AND department_id = auth.user_department()) OR
-    id = auth.user_id()
+    public.is_super_admin() OR
+    (public.is_admin() AND department_id = public.current_user_department()) OR
+    id = public.current_user_id()
   );
 
 -- =============================================
@@ -127,8 +129,8 @@ CREATE POLICY departments_select ON departments
 CREATE POLICY departments_modify ON departments
   FOR ALL
   TO authenticated
-  USING (auth.is_super_admin())
-  WITH CHECK (auth.is_super_admin());
+  USING (public.is_super_admin())
+  WITH CHECK (public.is_super_admin());
 
 -- =============================================
 -- TASKS POLICIES
@@ -138,20 +140,20 @@ CREATE POLICY departments_modify ON departments
 CREATE POLICY tasks_super_admin ON tasks
   FOR ALL
   TO authenticated
-  USING (auth.is_super_admin())
-  WITH CHECK (auth.is_super_admin());
+  USING (public.is_super_admin())
+  WITH CHECK (public.is_super_admin());
 
 -- Admin: department tasks
 CREATE POLICY tasks_admin ON tasks
   FOR ALL
   TO authenticated
   USING (
-    auth.user_role() = 'admin' AND 
-    department_id = auth.user_department()
+    public.current_user_role() = 'admin' AND 
+    department_id = public.current_user_department()
   )
   WITH CHECK (
-    auth.user_role() = 'admin' AND 
-    department_id = auth.user_department()
+    public.current_user_role() = 'admin' AND 
+    department_id = public.current_user_department()
   );
 
 -- Project leader & Team member: assigned tasks or created tasks
@@ -159,29 +161,29 @@ CREATE POLICY tasks_user_select ON tasks
   FOR SELECT
   TO authenticated
   USING (
-    created_by = auth.user_id() OR
-    id IN (SELECT task_id FROM task_assignees WHERE user_id = auth.user_id()) OR
-    department_id = auth.user_department()
+    created_by = public.current_user_id() OR
+    id IN (SELECT task_id FROM task_assignees WHERE user_id = public.current_user_id()) OR
+    department_id = public.current_user_department()
   );
 
 CREATE POLICY tasks_user_insert ON tasks
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    auth.user_role() IN ('project_leader', 'admin', 'super_admin') OR
-    (auth.user_role() = 'staff_admin' AND department_id = auth.user_department())
+    public.current_user_role() IN ('project_leader', 'admin', 'super_admin') OR
+    (public.current_user_role() = 'staff_admin' AND department_id = public.current_user_department())
   );
 
 CREATE POLICY tasks_user_update ON tasks
   FOR UPDATE
   TO authenticated
   USING (
-    created_by = auth.user_id() OR
-    id IN (SELECT task_id FROM task_assignees WHERE user_id = auth.user_id())
+    created_by = public.current_user_id() OR
+    id IN (SELECT task_id FROM task_assignees WHERE user_id = public.current_user_id())
   )
   WITH CHECK (
-    created_by = auth.user_id() OR
-    id IN (SELECT task_id FROM task_assignees WHERE user_id = auth.user_id())
+    created_by = public.current_user_id() OR
+    id IN (SELECT task_id FROM task_assignees WHERE user_id = public.current_user_id())
   );
 
 -- =============================================
@@ -193,10 +195,10 @@ CREATE POLICY task_assignees_select ON task_assignees
   FOR SELECT
   TO authenticated
   USING (
-    auth.is_admin() OR
-    user_id = auth.user_id() OR
-    assigned_by = auth.user_id() OR
-    task_id IN (SELECT id FROM tasks WHERE created_by = auth.user_id())
+    public.is_admin() OR
+    user_id = public.current_user_id() OR
+    assigned_by = public.current_user_id() OR
+    task_id IN (SELECT id FROM tasks WHERE created_by = public.current_user_id())
   );
 
 -- Insert: admin, task creator, or project leader
@@ -204,17 +206,17 @@ CREATE POLICY task_assignees_insert ON task_assignees
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    auth.is_admin() OR
-    task_id IN (SELECT id FROM tasks WHERE created_by = auth.user_id()) OR
-    auth.user_role() = 'project_leader'
+    public.is_admin() OR
+    task_id IN (SELECT id FROM tasks WHERE created_by = public.current_user_id()) OR
+    public.current_user_role() = 'project_leader'
   );
 
 -- Update: assignee or assigner
 CREATE POLICY task_assignees_update ON task_assignees
   FOR UPDATE
   TO authenticated
-  USING (user_id = auth.user_id() OR assigned_by = auth.user_id())
-  WITH CHECK (user_id = auth.user_id() OR assigned_by = auth.user_id());
+  USING (user_id = public.current_user_id() OR assigned_by = public.current_user_id())
+  WITH CHECK (user_id = public.current_user_id() OR assigned_by = public.current_user_id());
 
 -- =============================================
 -- SUBTASKS POLICIES
@@ -224,11 +226,11 @@ CREATE POLICY subtasks_select ON subtasks
   FOR SELECT
   TO authenticated
   USING (
-    auth.is_admin() OR
+    public.is_admin() OR
     task_id IN (
       SELECT id FROM tasks 
-      WHERE created_by = auth.user_id() OR 
-            id IN (SELECT task_id FROM task_assignees WHERE user_id = auth.user_id())
+      WHERE created_by = public.current_user_id() OR 
+            id IN (SELECT task_id FROM task_assignees WHERE user_id = public.current_user_id())
     )
   );
 
@@ -236,19 +238,19 @@ CREATE POLICY subtasks_modify ON subtasks
   FOR ALL
   TO authenticated
   USING (
-    auth.is_admin() OR
+    public.is_admin() OR
     task_id IN (
       SELECT id FROM tasks 
-      WHERE created_by = auth.user_id() OR 
-            id IN (SELECT task_id FROM task_assignees WHERE user_id = auth.user_id())
+      WHERE created_by = public.current_user_id() OR 
+            id IN (SELECT task_id FROM task_assignees WHERE user_id = public.current_user_id())
     )
   )
   WITH CHECK (
-    auth.is_admin() OR
+    public.is_admin() OR
     task_id IN (
       SELECT id FROM tasks 
-      WHERE created_by = auth.user_id() OR 
-            id IN (SELECT task_id FROM task_assignees WHERE user_id = auth.user_id())
+      WHERE created_by = public.current_user_id() OR 
+            id IN (SELECT task_id FROM task_assignees WHERE user_id = public.current_user_id())
     )
   );
 
@@ -260,11 +262,11 @@ CREATE POLICY task_comments_select ON task_comments
   FOR SELECT
   TO authenticated
   USING (
-    auth.is_admin() OR
+    public.is_admin() OR
     task_id IN (
       SELECT id FROM tasks 
-      WHERE created_by = auth.user_id() OR 
-            id IN (SELECT task_id FROM task_assignees WHERE user_id = auth.user_id())
+      WHERE created_by = public.current_user_id() OR 
+            id IN (SELECT task_id FROM task_assignees WHERE user_id = public.current_user_id())
     )
   );
 
@@ -272,24 +274,24 @@ CREATE POLICY task_comments_insert ON task_comments
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    user_id = auth.user_id() AND
+    user_id = public.current_user_id() AND
     task_id IN (
       SELECT id FROM tasks 
-      WHERE created_by = auth.user_id() OR 
-            id IN (SELECT task_id FROM task_assignees WHERE user_id = auth.user_id())
+      WHERE created_by = public.current_user_id() OR 
+            id IN (SELECT task_id FROM task_assignees WHERE user_id = public.current_user_id())
     )
   );
 
 CREATE POLICY task_comments_update ON task_comments
   FOR UPDATE
   TO authenticated
-  USING (user_id = auth.user_id())
-  WITH CHECK (user_id = auth.user_id());
+  USING (user_id = public.current_user_id())
+  WITH CHECK (user_id = public.current_user_id());
 
 CREATE POLICY task_comments_delete ON task_comments
   FOR DELETE
   TO authenticated
-  USING (user_id = auth.user_id() OR auth.is_admin());
+  USING (user_id = public.current_user_id() OR public.is_admin());
 
 -- =============================================
 -- NOTIFICATIONS POLICIES
@@ -299,13 +301,13 @@ CREATE POLICY task_comments_delete ON task_comments
 CREATE POLICY notifications_select ON notifications
   FOR SELECT
   TO authenticated
-  USING (user_id = auth.user_id());
+  USING (user_id = public.current_user_id());
 
 CREATE POLICY notifications_update ON notifications
   FOR UPDATE
   TO authenticated
-  USING (user_id = auth.user_id())
-  WITH CHECK (user_id = auth.user_id());
+  USING (user_id = public.current_user_id())
+  WITH CHECK (user_id = public.current_user_id());
 
 -- System can create notifications for any user
 CREATE POLICY notifications_insert ON notifications
@@ -323,8 +325,8 @@ CREATE POLICY chat_channels_select ON chat_channels
   TO authenticated
   USING (
     type = 'announcement' OR
-    (type = 'department' AND department_id = auth.user_department()) OR
-    id IN (SELECT channel_id FROM channel_members WHERE user_id = auth.user_id())
+    (type = 'department' AND department_id = public.current_user_department()) OR
+    id IN (SELECT channel_id FROM channel_members WHERE user_id = public.current_user_id())
   );
 
 -- Channel members
@@ -332,8 +334,8 @@ CREATE POLICY channel_members_select ON channel_members
   FOR SELECT
   TO authenticated
   USING (
-    user_id = auth.user_id() OR
-    channel_id IN (SELECT channel_id FROM channel_members WHERE user_id = auth.user_id())
+    user_id = public.current_user_id() OR
+    channel_id IN (SELECT channel_id FROM channel_members WHERE user_id = public.current_user_id())
   );
 
 -- Messages: member of channel
@@ -342,11 +344,11 @@ CREATE POLICY messages_select ON messages
   TO authenticated
   USING (
     channel_id IN (
-      SELECT channel_id FROM channel_members WHERE user_id = auth.user_id()
+      SELECT channel_id FROM channel_members WHERE user_id = public.current_user_id()
       UNION
       SELECT id FROM chat_channels WHERE type = 'announcement'
       UNION
-      SELECT id FROM chat_channels WHERE type = 'department' AND department_id = auth.user_department()
+      SELECT id FROM chat_channels WHERE type = 'department' AND department_id = public.current_user_department()
     )
   );
 
@@ -354,11 +356,11 @@ CREATE POLICY messages_insert ON messages
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    user_id = auth.user_id() AND
+    user_id = public.current_user_id() AND
     channel_id IN (
-      SELECT channel_id FROM channel_members WHERE user_id = auth.user_id()
+      SELECT channel_id FROM channel_members WHERE user_id = public.current_user_id()
       UNION
-      SELECT id FROM chat_channels WHERE type = 'department' AND department_id = auth.user_department()
+      SELECT id FROM chat_channels WHERE type = 'department' AND department_id = public.current_user_department()
     )
   );
 
@@ -370,22 +372,22 @@ CREATE POLICY messages_insert ON messages
 CREATE POLICY activity_logs_super_admin ON activity_logs
   FOR SELECT
   TO authenticated
-  USING (auth.is_super_admin());
+  USING (public.is_super_admin());
 
 -- Admin: department logs
 CREATE POLICY activity_logs_admin ON activity_logs
   FOR SELECT
   TO authenticated
   USING (
-    auth.user_role() = 'admin' AND 
-    department_id = auth.user_department()
+    public.current_user_role() = 'admin' AND 
+    department_id = public.current_user_department()
   );
 
 -- Users: own activity
 CREATE POLICY activity_logs_user ON activity_logs
   FOR SELECT
   TO authenticated
-  USING (user_id = auth.user_id());
+  USING (user_id = public.current_user_id());
 
 -- System can insert logs
 CREATE POLICY activity_logs_insert ON activity_logs

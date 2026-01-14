@@ -12,31 +12,37 @@ import { DEPARTMENTS } from "@/lib/types"
 
 interface LoginFormProps {
   onLogin: (email: string, password: string) => void
+  error?: string | null
+  isLoading?: boolean
 }
 
-export function LoginForm({ onLogin }: LoginFormProps) {
+export function LoginForm({ onLogin, error: externalError, isLoading: externalLoading }: LoginFormProps) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState("")
+  const [internalLoading, setInternalLoading] = useState(false)
+  const [internalError, setInternalError] = useState("")
+
+  // Use external states if provided
+  const displayError = externalError || internalError
+  const isLoading = externalLoading ?? internalLoading
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError("")
-    setIsLoading(true)
+    setInternalError("")
+    setInternalLoading(true)
 
-    await new Promise((resolve) => setTimeout(resolve, 1000))
+    await new Promise((resolve) => setTimeout(resolve, 100))
 
     if (!email || !password) {
-      setError("Please enter your email and password")
-      setIsLoading(false)
+      setInternalError("Please enter your email and password")
+      setInternalLoading(false)
       return
     }
 
     onLogin(email, password)
-    setIsLoading(false)
+    setInternalLoading(false)
   }
 
   return (
@@ -147,9 +153,9 @@ export function LoginForm({ onLogin }: LoginFormProps) {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            {error && (
+            {displayError && (
               <div className="p-4 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm animate-slide-up">
-                {error}
+                {displayError}
               </div>
             )}
 

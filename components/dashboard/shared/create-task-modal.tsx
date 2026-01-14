@@ -216,7 +216,7 @@ const WIZARD_STEPS: { id: WizardStep; label: string; icon: typeof FileText }[] =
 export function CreateTaskModal({
   open,
   onOpenChange,
-  currentUserRole = "dean",
+  currentUserRole = "super_admin",
   currentUserDepartment,
   categories = taskCategories, // Use passed categories or default
 }: CreateTaskModalProps) {
@@ -245,8 +245,8 @@ export function CreateTaskModal({
   const [showSaveTemplateDialog, setShowSaveTemplateDialog] = useState(false)
   const [newTemplateName, setNewTemplateName] = useState("")
 
-  const isSuperAdmin = currentUserRole === "dean" || currentUserRole === "developer"
-  const isDeptHead = currentUserRole === "department_head"
+  const isSuperAdmin = currentUserRole === "super_admin"
+  const isDeptHead = currentUserRole === "admin"
 
   const selectedCategoryData = categories.find((c) => c.id === category)
   const requiresAcademic = selectedCategoryData?.requiresAcademic ?? false
@@ -260,9 +260,9 @@ export function CreateTaskModal({
   // Get lecturers for subtask assignment based on department
   const availableLecturers = selectedDepartment
     ? [
-        ...lecturers.filter((l) => l.department === selectedDepartment),
-        ...departmentHeads.filter((h) => h.department === selectedDepartment),
-      ]
+      ...lecturers.filter((l) => l.department === selectedDepartment),
+      ...departmentHeads.filter((h) => h.department === selectedDepartment),
+    ]
     : [...lecturers, ...departmentHeads]
 
   const availableTemplatesForCategory: SubtaskTemplate[] =
@@ -911,7 +911,7 @@ export function CreateTaskModal({
                                       selected={subtask.dueDate}
                                       onSelect={(date) => handleSubtaskDueDateChange(subtask.id, date)}
                                       initialFocus
-                                      disabled={(date) => date < new Date() || (deadline && date > deadline)}
+                                      disabled={(date) => date < new Date() || Boolean(deadline && date > deadline)}
                                     />
                                   </PopoverContent>
                                 </Popover>

@@ -117,7 +117,7 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight font-[family-name:var(--font-display)]">Admin Dashboard</h1>
+          <h1 className="text-3xl font-bold tracking-tight font-display">Admin Dashboard</h1>
           <p className="text-muted-foreground mt-1">University Task Management Overview</p>
         </div>
         <div className="flex items-center gap-3">
@@ -129,9 +129,9 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-4 gap-6">
+      <div className="grid grid-cols-4 gap-6 stagger-grid">
         <Card
-          className="cursor-pointer hover:shadow-md transition-all bg-gradient-to-br from-blue-500/10 to-transparent border-blue-500/20"
+          className="cursor-pointer card-hover bg-linear-to-br from-blue-500/10 to-transparent border-blue-500/20"
           onClick={() => handleKPIClick("tasks")}
         >
           <CardContent className="p-6">
@@ -149,7 +149,7 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
         </Card>
 
         <Card
-          className="cursor-pointer hover:shadow-md transition-all bg-gradient-to-br from-emerald-500/10 to-transparent border-emerald-500/20"
+          className="cursor-pointer card-hover bg-linear-to-br from-emerald-500/10 to-transparent border-emerald-500/20"
           onClick={() => handleKPIClick("users")}
         >
           <CardContent className="p-6">
@@ -167,7 +167,7 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
         </Card>
 
         <Card
-          className="cursor-pointer hover:shadow-md transition-all bg-gradient-to-br from-red-500/10 to-transparent border-red-500/20"
+          className="cursor-pointer card-hover bg-linear-to-br from-red-500/10 to-transparent border-red-500/20"
           onClick={() => handleKPIClick("tasks")}
         >
           <CardContent className="p-6">
@@ -185,7 +185,7 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
         </Card>
 
         <Card
-          className="cursor-pointer hover:shadow-md transition-all bg-gradient-to-br from-green-500/10 to-transparent border-green-500/20"
+          className="cursor-pointer card-hover bg-linear-to-br from-green-500/10 to-transparent border-green-500/20"
           onClick={() => handleKPIClick("reports")}
         >
           <CardContent className="p-6">
@@ -213,7 +213,7 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
                 <AlertTriangle className="w-5 h-5 text-red-500" />
               </div>
               <div>
-                <CardTitle className="text-lg font-[family-name:var(--font-display)]">High Priority Tasks</CardTitle>
+                <CardTitle className="text-lg font-display">High Priority Tasks</CardTitle>
                 <CardDescription>Tasks requiring immediate attention</CardDescription>
               </div>
             </div>
@@ -273,7 +273,7 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
                 <Users className="w-5 h-5 text-primary" />
               </div>
               <div>
-                <CardTitle className="text-lg font-[family-name:var(--font-display)]">Faculty Summary</CardTitle>
+                <CardTitle className="text-lg font-display">Faculty Summary</CardTitle>
                 <CardDescription>Overall task distribution</CardDescription>
               </div>
             </div>
@@ -329,7 +329,7 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
               <Building2 className="w-5 h-5 text-blue-500" />
             </div>
             <div>
-              <CardTitle className="text-lg font-[family-name:var(--font-display)]">Department-wise Tasks</CardTitle>
+              <CardTitle className="text-lg font-display">Department-wise Tasks</CardTitle>
               <CardDescription>Task status breakdown by department</CardDescription>
             </div>
           </div>
@@ -373,10 +373,6 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
       <CreateTaskModal
         open={isCreateModalOpen}
         onOpenChange={setIsCreateModalOpen}
-        onCreateTask={(task) => {
-          console.log("Task created:", task)
-          setIsCreateModalOpen(false)
-        }}
       />
     </div>
   )
