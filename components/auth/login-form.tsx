@@ -74,14 +74,14 @@ export function LoginForm({ onLogin, error: externalError, isLoading: externalLo
               <Zap className="w-6 h-6 text-primary-foreground" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight font-[family-name:var(--font-display)]">Pulse</h1>
+              <h1 className="text-2xl font-bold tracking-tight font-display">Pulse</h1>
               <p className="text-sm text-sidebar-muted">Faculty of Technology</p>
             </div>
           </div>
 
           {/* Hero text */}
           <div className="space-y-8 max-w-lg">
-            <h2 className="text-5xl font-bold leading-[1.1] tracking-tight text-balance font-[family-name:var(--font-display)]">
+            <h2 className="text-5xl font-bold leading-[1.1] tracking-tight text-balance font-display">
               Track Work.
               <br />
               Measure KPIs.
@@ -113,19 +113,19 @@ export function LoginForm({ onLogin, error: externalError, isLoading: externalLo
             {/* Stats */}
             <div className="flex items-center gap-10 pt-4">
               <div>
-                <p className="text-3xl font-bold text-sidebar-foreground font-[family-name:var(--font-display)]">
+                <p className="text-3xl font-bold text-sidebar-foreground font-display">
                   150+
                 </p>
                 <p className="text-sm text-sidebar-muted">Lecturers</p>
               </div>
               <div className="w-px h-12 bg-sidebar-border" />
               <div>
-                <p className="text-3xl font-bold text-sidebar-foreground font-[family-name:var(--font-display)]">5</p>
+                <p className="text-3xl font-bold text-sidebar-foreground font-display">5</p>
                 <p className="text-sm text-sidebar-muted">Departments</p>
               </div>
               <div className="w-px h-12 bg-sidebar-border" />
               <div>
-                <p className="text-3xl font-bold text-primary font-[family-name:var(--font-display)]">94%</p>
+                <p className="text-3xl font-bold text-primary font-display">94%</p>
                 <p className="text-sm text-sidebar-muted">KPI Achievement</p>
               </div>
             </div>
@@ -142,13 +142,13 @@ export function LoginForm({ onLogin, error: externalError, isLoading: externalLo
               <Zap className="w-6 h-6 text-primary-foreground" />
             </div>
             <div>
-              <h1 className="text-xl font-bold font-[family-name:var(--font-display)]">Pulse</h1>
+              <h1 className="text-xl font-bold font-display">Pulse</h1>
               <p className="text-xs text-muted-foreground">Faculty of Technology</p>
             </div>
           </div>
 
           <div className="space-y-2">
-            <h2 className="text-3xl font-bold tracking-tight font-[family-name:var(--font-display)]">Sign in</h2>
+            <h2 className="text-3xl font-bold tracking-tight font-display">Sign in</h2>
             <p className="text-muted-foreground">Enter your credentials to access the dashboard</p>
           </div>
 

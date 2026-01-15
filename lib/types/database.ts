@@ -17,29 +17,29 @@ export type Database = {
       academic_years: {
         Row: {
           created_at: string | null
-          end_date: string
+          end_year: number
           id: string
-          is_current: boolean | null
+          status: 'pending' | 'active' | 'completed'
           label: string
-          start_date: string
+          start_year: number
           updated_at: string | null
         }
         Insert: {
           created_at?: string | null
-          end_date: string
+          end_year: number
           id?: string
-          is_current?: boolean | null
+          status?: 'pending' | 'active' | 'completed'
           label: string
-          start_date: string
+          start_year: number
           updated_at?: string | null
         }
         Update: {
           created_at?: string | null
-          end_date?: string
+          end_year?: number
           id?: string
-          is_current?: boolean | null
+          status?: 'pending' | 'active' | 'completed'
           label?: string
-          start_date?: string
+          start_year?: number
           updated_at?: string | null
         }
         Relationships: []
@@ -1259,34 +1259,28 @@ export type Database = {
         Row: {
           academic_year_id: string
           created_at: string | null
-          end_date: string
           id: string
-          is_current: boolean | null
-          name: string | null
-          number: number
-          start_date: string
+          status: 'pending' | 'ongoing' | 'completed'
+          year_number: number
+          semester_number: number
           updated_at: string | null
         }
         Insert: {
           academic_year_id: string
           created_at?: string | null
-          end_date: string
           id?: string
-          is_current?: boolean | null
-          name?: string | null
-          number: number
-          start_date: string
+          status?: 'pending' | 'ongoing' | 'completed'
+          year_number: number
+          semester_number: number
           updated_at?: string | null
         }
         Update: {
           academic_year_id?: string
           created_at?: string | null
-          end_date?: string
           id?: string
-          is_current?: boolean | null
-          name?: string | null
-          number?: number
-          start_date?: string
+          status?: 'pending' | 'ongoing' | 'completed'
+          year_number?: number
+          semester_number?: number
           updated_at?: string | null
         }
         Relationships: [

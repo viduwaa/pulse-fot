@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import {
   Building2,
   GraduationCap,
@@ -22,6 +22,7 @@ import {
   Search,
   BookTemplate as FileTemplate,
   Eye,
+  Loader2,
 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -35,6 +36,7 @@ import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Dialog,
   DialogContent,
@@ -236,13 +238,24 @@ interface Subject {
   name: string
   department: Department
   year: string
-  semester: string
   credits: number
   type: "Compulsory" | "Optional"
   lecturerId: string
   lecturerName: string
   isActive: boolean
   enrollmentCount: number
+  semesters?: {
+    semester_id: string
+    semester: {
+      id: string
+      year_number: number
+      semester_number: number
+      academic_year: {
+        id: string
+        label: string
+      }
+    }
+  }[]
 }
 
 // Initial subjects data from updates
@@ -253,23 +266,62 @@ const initialSubjects: Subject[] = [
     name: "Software Engineering",
     department: "IT",
     year: "3",
-    semester: "1",
     credits: 3,
     type: "Compulsory",
     lecturerId: "1",
     lecturerName: "Dr. Perera",
     isActive: true,
     enrollmentCount: 45,
+    semesters: []
   },
   // ... more subjects ...
 ]
 
+// Types for System Settings
+type AcademicYearStatus = 'pending' | 'active' | 'completed'
+
+interface Semester {
+  id: string
+  academic_year_id: string
+  year_number: number
+  semester_number: number
+  status: 'pending' | 'ongoing' | 'completed'
+}
+
+interface AcademicYear {
+  id: string
+  label: string
+  start_year: number
+  end_year: number
+  status: AcademicYearStatus
+  semesters?: Semester[]
+}
+
+interface DepartmentData {
+  id: string
+  code: string
+  name: string
+  full_name?: string
+  head_id?: string
+  head?: { id: string; full_name: string }
+  lecturer_count: number
+}
+
 export function SettingsView({ currentUserRole, currentUserDepartment }: SettingsViewProps) {
   const { toast } = useToast()
-  const [subjects, setSubjects] = useState<Subject[]>(initialSubjects) // Use Subject[]
+
+  // API Data States
+  const [academicYearsData, setAcademicYearsData] = useState<AcademicYear[]>([])
+  const [departmentsDataState, setDepartmentsDataState] = useState<DepartmentData[]>([])
+  const [batchesData, setBatchesData] = useState<{ id: string; year: number; current_year: number; department_id: string; is_active: boolean }[]>([])
+  const [usersData, setUsersData] = useState<{ id: string; first_name: string; last_name: string; full_name: string; role: string; department_id: string }[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+
+  const [subjects, setSubjects] = useState<Subject[]>([])
   const [searchTerm, setSearchTerm] = useState("")
   const [departmentFilter, setDepartmentFilter] = useState<string>("all")
   const [yearFilter, setYearFilter] = useState<string>("all")
+  const [semesterFilter, setSemesterFilter] = useState<string>("all")
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
   const [importMethod, setImportMethod] = useState<ImportMethod>("excel")
   const [clipboardData, setClipboardData] = useState("")
@@ -277,12 +329,12 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
   const [importError, setImportError] = useState<string | null>(null)
   const [selectedDepartment, setSelectedDepartment] = useState<string>("IT")
   const [selectedYear, setSelectedYear] = useState<number>(3)
-  const [selectedSemester, setSelectedSemester] = useState<number>(1)
+  const [selectedSemester, setSelectedSemester] = useState<string>("")
   const [isAddSubjectOpen, setIsAddSubjectOpen] = useState(false)
-  const [editingSubject, setEditingSubject] = useState<Subject | null>(null) // Use Subject | null
+  const [editingSubject, setEditingSubject] = useState<Subject | null>(null)
   const [deleteSubjectId, setDeleteSubjectId] = useState<string | null>(null)
 
-  const [templates, setTemplates] = useState<TaskTemplate[]>(initialTemplates)
+  const [templates, setTemplates] = useState<TaskTemplate[]>([])
   const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(false)
   const [editingTemplate, setEditingTemplate] = useState<TaskTemplate | null>(null)
   const [viewingTemplate, setViewingTemplate] = useState<TaskTemplate | null>(null)
@@ -294,6 +346,21 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     subtasks: [{ title: "", dueOffset: 7 }],
   })
 
+  // Edit/Add dialog states for Departments, Academic Years, Semesters
+  const [isEditDeptDialogOpen, setIsEditDeptDialogOpen] = useState(false)
+  const [isAddDeptDialogOpen, setIsAddDeptDialogOpen] = useState(false)
+  const [editingDept, setEditingDept] = useState<{ id: string; name: string; full_name: string; head_id: string; code?: string } | null>(null)
+  const [newDept, setNewDept] = useState({ code: '', name: '', full_name: '', head_id: '', color: '#3b82f6', icon: 'building' })
+
+  const [isEditYearDialogOpen, setIsEditYearDialogOpen] = useState(false)
+  const [isAddYearDialogOpen, setIsAddYearDialogOpen] = useState(false)
+  const [editingYear, setEditingYear] = useState<AcademicYear | null>(null)
+  const [newYear, setNewYear] = useState<{ label: string; start_year: number; end_year: number; status: AcademicYearStatus }>({ label: '', start_year: new Date().getFullYear(), end_year: new Date().getFullYear() + 1, status: 'pending' })
+
+  // Loading state for form submissions
+  const [isSaving, setIsSaving] = useState(false)
+
+
   // From updates: Initialize subject search and filter states
   const [subjectSearch, setSubjectSearch] = useState("")
   const [subjectDeptFilter, setSubjectDeptFilter] = useState<string>("all")
@@ -303,7 +370,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     name: string
     department: Department
     year: string
-    semester: string
+    semester_ids: string[]
     credits: number
     type: "Compulsory" | "Optional"
     lecturerId: string
@@ -311,38 +378,117 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
   }>({
     code: "",
     name: "",
-    department: currentUserDepartment, // Initialize with current user's department
+    department: currentUserDepartment,
     year: "1",
-    semester: "1",
+    semester_ids: [] as string[],
     credits: 3,
     type: "Compulsory",
     lecturerId: "",
     lecturerName: "",
   })
 
+  // Fetch data from APIs on mount
+  useEffect(() => {
+    const fetchAllData = async () => {
+      setIsLoading(true)
+      try {
+        const [yearsRes, deptsRes, subjectsRes, templatesRes, batchesRes, usersRes] = await Promise.all([
+          fetch('/api/academic/years'),
+          fetch('/api/departments'),
+          fetch('/api/academic/subjects'),
+          fetch('/api/categories/templates'),
+          fetch('/api/academic/batches'),
+          fetch('/api/users?status=active'),
+        ])
+
+        if (yearsRes.ok) {
+          const years = await yearsRes.json()
+          setAcademicYearsData(years)
+        }
+        if (deptsRes.ok) {
+          const depts = await deptsRes.json()
+          setDepartmentsDataState(depts)
+        }
+        if (batchesRes.ok) {
+          const batchesList = await batchesRes.json()
+          setBatchesData(batchesList)
+        }
+        if (usersRes.ok) {
+          const usersList = await usersRes.json()
+          setUsersData(usersList)
+        }
+        if (subjectsRes.ok) {
+          const subjectsFromApi = await subjectsRes.json()
+          // Transform API data to match Subject interface with relations
+          const transformedSubjects: Subject[] = subjectsFromApi.map((s: any) => {
+            // Find coordinator from lecturers
+            const coordinator = s.lecturers?.find((l: any) => l.is_coordinator)?.user
+            return {
+              id: s.id,
+              code: s.code,
+              name: s.name,
+              department: s.department?.code || currentUserDepartment,
+              year: s.target_year?.toString() || "1",
+              credits: s.credits,
+              type: s.type === 'optional' ? 'Optional' : 'Compulsory',
+              lecturerId: coordinator?.id || "",
+              lecturerName: coordinator?.full_name || "",
+              isActive: s.is_active,
+              enrollmentCount: 0,
+              semesters: s.semesters || [],
+              // Store raw relations for editing
+              _semesters: s.semesters || [],
+              _batches: s.batches || [],
+              _lecturers: s.lecturers || [],
+            }
+          })
+          setSubjects(transformedSubjects)
+        }
+        if (templatesRes.ok) {
+          const templatesFromApi = await templatesRes.json()
+          const transformedTemplates: TaskTemplate[] = templatesFromApi.map((t: any) => ({
+            id: t.id,
+            name: t.name,
+            description: t.description || "",
+            category: t.category?.name || "Academic",
+            subtasks: (t.subtasks || []).map((st: any) => ({
+              title: st.title,
+              dueOffset: st.due_offset_days || 0,
+            })),
+            createdAt: t.created_at?.split('T')[0] || "",
+            createdBy: "System",
+          }))
+          setTemplates(transformedTemplates)
+        }
+      } catch (error) {
+        console.error('Error fetching settings data:', error)
+        toast({ title: "Error", description: "Failed to load settings data.", variant: "destructive" })
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchAllData()
+  }, [currentUserDepartment, toast])
+
   const roleInfo = ROLE_INFO[currentUserRole]
   const canManageDepartments = roleInfo.isSuperAdmin
   const canManageAllSettings = roleInfo.isSuperAdmin || roleInfo.isStaffAdmin
   const canManageSubjects = roleInfo.isSuperAdmin || roleInfo.isAdmin || roleInfo.isStaffAdmin
 
-  // Filter subjects
-  const filteredSubjects = subjects.filter((subject) => {
-    const matchesSearch =
-      subject.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      subject.code.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesDepartment = departmentFilter === "all" || subject.department === departmentFilter
-    const matchesYear = yearFilter === "all" || subject.year.toString() === yearFilter
-    return matchesSearch && matchesDepartment && matchesYear
-  })
 
-  // Filter subjects from updates
-  const filteredSubjectsUpdates = subjects.filter((subject) => {
+  // Main Subject Filter
+  const filteredSubjects = subjects.filter((subject) => {
     const matchesSearch =
       subject.code.toLowerCase().includes(subjectSearch.toLowerCase()) ||
       subject.name.toLowerCase().includes(subjectSearch.toLowerCase())
     const matchesDept = subjectDeptFilter === "all" || subject.department === subjectDeptFilter
+    const matchesYear = yearFilter === "all" || subject.year.toString() === yearFilter
+    const matchesSemester = semesterFilter === 'all' ||
+      subject.semesters?.some(s => s.semester_id === semesterFilter)
     const matchesUserDept = canManageDepartments || subject.department === currentUserDepartment
-    return matchesSearch && matchesDept && matchesUserDept
+
+    return matchesSearch && matchesDept && matchesYear && matchesSemester && matchesUserDept
   })
 
   // Parse clipboard data
@@ -417,32 +563,77 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     }
   }
 
-  // Import subjects
-  const handleImport = () => {
-    const newSubjects: Subject[] = parsedSubjects.map((subject, index) => ({
-      id: `imported-${Date.now()}-${index}`,
+  // Import subjects via API
+  const handleImport = async () => {
+    // Get department ID from state
+    const dept = departmentsDataState.find(d => d.code === selectedDepartment)
+    if (!dept) {
+      toast({ title: "Error", description: "Invalid department selected.", variant: "destructive" })
+      return
+    }
+
+    const subjectsToCreate = parsedSubjects.map((subject) => ({
       code: subject.code,
       name: subject.name,
       credits: subject.credits,
-      type: (subject.type === "Optional" ? "Optional" : "Compulsory") as "Compulsory" | "Optional",
-      department: selectedDepartment as Department,
-      year: selectedYear.toString(),
-      semester: selectedSemester.toString(),
-      lecturerId: "",
-      lecturerName: "",
-      isActive: true,
-      enrollmentCount: 0,
+      type: subject.type === "Optional" ? "optional" : "compulsory",
+      department_id: dept.id,
+      target_year: selectedYear,
     }))
 
-    setSubjects((prev) => [...prev, ...newSubjects])
-    setIsImportDialogOpen(false)
-    setParsedSubjects([])
-    setClipboardData("")
+    try {
+      const response = await fetch('/api/academic/subjects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subjects: subjectsToCreate,
+          semester_id: selectedSemester
+        }),
+      })
 
-    toast({
-      title: "Subjects Imported",
-      description: `Successfully imported ${newSubjects.length} subjects.`,
-    })
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to import subjects')
+      }
+
+      const createdSubjects = await response.json()
+
+      // Transform and add to local state
+      const transformedSubjects: Subject[] = createdSubjects.map((s: any) => ({
+        id: s.id,
+        code: s.code,
+        name: s.name,
+        department: selectedDepartment as Department,
+        year: s.target_year?.toString() || selectedYear.toString(),
+        credits: s.credits,
+        type: s.type === 'optional' ? 'Optional' : 'Compulsory',
+        lecturerId: "",
+        lecturerName: "",
+        isActive: s.is_active,
+        enrollmentCount: 0,
+        semesters: selectedSemester ? [{
+          semester_id: selectedSemester,
+          semester: academicYearsData.flatMap(y => y.semesters || []).find(se => se.id === selectedSemester) as any
+        }] : []
+      }))
+
+      setSubjects((prev) => [...prev, ...transformedSubjects])
+      setIsImportDialogOpen(false)
+      setParsedSubjects([])
+      setClipboardData("")
+
+      toast({
+        title: "Subjects Imported",
+        description: `Successfully imported ${createdSubjects.length} subjects.`,
+      })
+    } catch (error) {
+      console.error('Import error:', error)
+      toast({
+        title: "Import Failed",
+        description: error instanceof Error ? error.message : 'Failed to import subjects',
+        variant: "destructive",
+      })
+    }
   }
 
   // Download template
@@ -493,35 +684,85 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     }))
   }
 
-  const handleSaveTemplate = () => {
-    if (editingTemplate) {
-      setTemplates((prev) =>
-        prev.map((t) =>
-          t.id === editingTemplate.id
-            ? {
-              ...t,
-              name: newTemplate.name,
-              description: newTemplate.description,
-              category: newTemplate.category,
-              subtasks: newTemplate.subtasks,
-            }
-            : t,
-        ),
-      )
-      toast({ title: "Template Updated", description: "Template has been updated successfully." })
-    } else {
-      const template: TaskTemplate = {
-        id: `template-${Date.now()}`,
-        name: newTemplate.name,
-        description: newTemplate.description,
-        category: newTemplate.category,
-        subtasks: newTemplate.subtasks,
-        createdAt: new Date().toISOString().split("T")[0],
-        createdBy: "Current User",
+  const handleSaveTemplate = async () => {
+    try {
+      if (editingTemplate) {
+        // Update existing template
+        const response = await fetch('/api/categories/templates', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: editingTemplate.id,
+            name: newTemplate.name,
+            description: newTemplate.description,
+            subtasks: newTemplate.subtasks.map((st, index) => ({
+              title: st.title,
+              due_offset_days: st.dueOffset,
+              order_index: index,
+            })),
+          }),
+        })
+
+        if (!response.ok) {
+          const error = await response.json()
+          throw new Error(error.error || 'Failed to update template')
+        }
+
+        setTemplates((prev) =>
+          prev.map((t) =>
+            t.id === editingTemplate.id
+              ? { ...t, name: newTemplate.name, description: newTemplate.description, category: newTemplate.category, subtasks: newTemplate.subtasks }
+              : t,
+          ),
+        )
+        toast({ title: "Template Updated", description: "Template has been updated successfully." })
+      } else {
+        // Create new template
+        const response = await fetch('/api/categories/templates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: newTemplate.name,
+            description: newTemplate.description,
+            subtasks: newTemplate.subtasks.map((st, index) => ({
+              title: st.title,
+              due_offset_days: st.dueOffset,
+              order_index: index,
+            })),
+          }),
+        })
+
+        if (!response.ok) {
+          const error = await response.json()
+          throw new Error(error.error || 'Failed to create template')
+        }
+
+        const created = await response.json()
+        const template: TaskTemplate = {
+          id: created.id,
+          name: created.name,
+          description: created.description || "",
+          category: created.category?.name || "Academic",
+          subtasks: (created.subtasks || []).map((st: any) => ({
+            title: st.title,
+            dueOffset: st.due_offset_days || 0,
+          })),
+          createdAt: new Date().toISOString().split("T")[0],
+          createdBy: "Current User",
+        }
+        setTemplates((prev) => [...prev, template])
+        toast({ title: "Template Created", description: "New template has been created successfully." })
       }
-      setTemplates((prev) => [...prev, template])
-      toast({ title: "Template Created", description: "New template has been created successfully." })
+    } catch (error) {
+      console.error('Template save error:', error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : 'Failed to save template',
+        variant: "destructive",
+      })
+      return
     }
+
     setIsTemplateDialogOpen(false)
     setEditingTemplate(null)
     setNewTemplate({ name: "", description: "", category: "Academic", subtasks: [{ title: "", dueOffset: 7 }] })
@@ -538,41 +779,122 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     setIsTemplateDialogOpen(true)
   }
 
-  const handleDeleteTemplate = () => {
-    if (deleteTemplateId) {
+  const handleDeleteTemplate = async () => {
+    if (!deleteTemplateId) return
+
+    try {
+      const response = await fetch(`/api/categories/templates?id=${deleteTemplateId}`, {
+        method: 'DELETE',
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to delete template')
+      }
+
       setTemplates((prev) => prev.filter((t) => t.id !== deleteTemplateId))
       setDeleteTemplateId(null)
       toast({ title: "Template Deleted", description: "Template has been deleted successfully." })
+    } catch (error) {
+      console.error('Template delete error:', error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : 'Failed to delete template',
+        variant: "destructive",
+      })
     }
   }
 
-  // Handler from updates
-  const handleSaveSubject = () => {
-    if (editingSubject) {
-      setSubjects((prev) =>
-        prev.map((s) =>
-          s.id === editingSubject.id
-            ? {
-              ...s,
-              ...newSubject,
-              // Ensure all required fields from Subject interface are present
-              isActive: s.isActive, // Keep existing status
-              enrollmentCount: s.enrollmentCount, // Keep existing count
-            }
-            : s,
-        ),
-      )
-      toast({ title: "Subject Updated", description: "Subject has been updated successfully." })
-    } else {
-      const subject: Subject = {
-        id: `subject-${Date.now()}`,
-        ...newSubject,
-        isActive: true, // Default to active for new subjects
-        enrollmentCount: 0, // Default to 0 enrollment
-      }
-      setSubjects((prev) => [...prev, subject])
-      toast({ title: "Subject Created", description: "New subject has been created successfully." })
+  // Handler from updates - now calls API
+  const handleSaveSubject = async () => {
+    const dept = departmentsDataState.find(d => d.code === newSubject.department)
+    if (!dept) {
+      toast({ title: "Error", description: "Invalid department.", variant: "destructive" })
+      return
     }
+
+    try {
+      if (editingSubject) {
+        // Update existing subject
+        const response = await fetch('/api/academic/subjects', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: editingSubject.id,
+            code: newSubject.code,
+            name: newSubject.name,
+            credits: newSubject.credits,
+            type: newSubject.type === 'Optional' ? 'optional' : 'compulsory',
+            target_year: parseInt(newSubject.year),
+            semester_ids: newSubject.semester_ids,
+          }),
+        })
+
+        if (!response.ok) {
+          const error = await response.json()
+          throw new Error(error.error || 'Failed to update subject')
+        }
+
+        setSubjects((prev) =>
+          prev.map((s) =>
+            s.id === editingSubject.id
+              ? { ...s, ...newSubject, isActive: s.isActive, enrollmentCount: s.enrollmentCount }
+              : s,
+          ),
+        )
+        toast({ title: "Subject Updated", description: "Subject has been updated successfully." })
+      } else {
+        // Create new subject
+        const response = await fetch('/api/academic/subjects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: newSubject.code,
+            name: newSubject.name,
+            credits: newSubject.credits,
+            type: newSubject.type === 'Optional' ? 'optional' : 'compulsory',
+            department_id: dept.id,
+            target_year: parseInt(newSubject.year),
+            semester_id: newSubject.semester_ids[0], // API currently takes plural for PATCH but maybe single for POST or we update POST
+            semester_ids: newSubject.semester_ids, // Better to send both if supported or update API
+          }),
+        })
+
+        if (!response.ok) {
+          const error = await response.json()
+          throw new Error(error.error || 'Failed to create subject')
+        }
+
+        const createdSubjects = await response.json()
+        const created = Array.isArray(createdSubjects) ? createdSubjects[0] : createdSubjects
+
+        const subject: Subject = {
+          id: created.id,
+          code: created.code,
+          name: created.name,
+          department: newSubject.department,
+          year: newSubject.year,
+          credits: created.credits,
+          type: created.type === 'optional' ? 'Optional' : 'Compulsory',
+          lecturerId: "",
+          lecturerName: "",
+          isActive: true,
+          enrollmentCount: 0,
+          semesters: [] // Will be empty until refreshed or linked
+        }
+        setSubjects((prev) => [...prev, subject])
+        toast({ title: "Subject Created", description: "New subject has been created successfully." })
+      }
+    } catch (error) {
+      console.error('Subject save error:', error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : 'Failed to save subject',
+        variant: "destructive",
+      })
+      return
+    }
+
     setIsSubjectDialogOpen(false)
     setEditingSubject(null)
     setNewSubject({
@@ -580,7 +902,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
       name: "",
       department: currentUserDepartment,
       year: "1",
-      semester: "1",
+      semester_ids: [],
       credits: 3,
       type: "Compulsory",
       lecturerId: "",
@@ -596,13 +918,239 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
       name: subject.name,
       department: subject.department,
       year: subject.year,
-      semester: subject.semester,
+      semester_ids: subject.semesters?.map(s => s.semester_id) || [],
       credits: subject.credits,
       type: subject.type,
       lecturerId: subject.lecturerId,
       lecturerName: subject.lecturerName,
     })
     setIsSubjectDialogOpen(true)
+  }
+
+  // Handler for creating a Department
+  const handleCreateDepartment = async () => {
+    // Validation
+    if (!newDept.code.trim()) {
+      toast({ title: "Validation Error", description: "Department code is required.", variant: "destructive" })
+      return
+    }
+    if (!newDept.name.trim()) {
+      toast({ title: "Validation Error", description: "Department name is required.", variant: "destructive" })
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      const response = await fetch('/api/departments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newDept),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to create department')
+      }
+
+      const created = await response.json()
+      setDepartmentsDataState((prev) => [...prev, created])
+      setIsAddDeptDialogOpen(false)
+      setNewDept({ code: '', name: '', full_name: '', head_id: '', color: '#3b82f6', icon: 'building' })
+      toast({ title: "Department Created", description: "New department has been created successfully." })
+    } catch (error) {
+      console.error('Department create error:', error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : 'Failed to create department',
+        variant: "destructive",
+      })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  // Handler for saving Department edits
+  const handleSaveDepartment = async () => {
+    if (!editingDept) return
+
+    // Validation
+    if (!editingDept.name.trim()) {
+      toast({ title: "Validation Error", description: "Department name is required.", variant: "destructive" })
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      const response = await fetch('/api/departments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingDept.id,
+          name: editingDept.name,
+          full_name: editingDept.full_name,
+          head_id: editingDept.head_id || null,
+        }),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to update department')
+      }
+
+      const updated = await response.json()
+      setDepartmentsDataState((prev) =>
+        prev.map((d) => (d.id === updated.id ? { ...d, ...updated } : d))
+      )
+      setIsEditDeptDialogOpen(false)
+      setEditingDept(null)
+      toast({ title: "Department Updated", description: "Department has been updated successfully." })
+    } catch (error) {
+      console.error('Department save error:', error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : 'Failed to save department',
+        variant: "destructive",
+      })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  // Handler for creating an Academic Year
+  const handleCreateAcademicYear = async () => {
+    // Validation
+    if (!newYear.label.trim()) {
+      toast({ title: "Validation Error", description: "Academic year label is required.", variant: "destructive" })
+      return
+    }
+    if (!newYear.start_year) {
+      toast({ title: "Validation Error", description: "Start year is required.", variant: "destructive" })
+      return
+    }
+    if (!newYear.end_year) {
+      toast({ title: "Validation Error", description: "End year is required.", variant: "destructive" })
+      return
+    }
+    if (newYear.start_year >= newYear.end_year) {
+      toast({ title: "Validation Error", description: "End year must be after start year.", variant: "destructive" })
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      const response = await fetch('/api/academic/years', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newYear),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to create academic year')
+      }
+
+      const created = await response.json()
+      setAcademicYearsData((prev) => [...prev, created])
+      setIsAddYearDialogOpen(false)
+      setNewYear({ label: '', start_year: new Date().getFullYear(), end_year: new Date().getFullYear() + 1, status: 'pending' })
+      toast({ title: "Academic Year Created", description: "New academic year has been created successfully." })
+    } catch (error) {
+      console.error('Academic year create error:', error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : 'Failed to create academic year',
+        variant: "destructive",
+      })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  // Handler for saving Academic Year edits
+  const handleSaveAcademicYear = async () => {
+    if (!editingYear) return
+
+    // Validation
+    if (!editingYear.label.trim()) {
+      toast({ title: "Validation Error", description: "Academic year label is required.", variant: "destructive" })
+      return
+    }
+    if (!editingYear.start_year) {
+      toast({ title: "Validation Error", description: "Start year is required.", variant: "destructive" })
+      return
+    }
+    if (!editingYear.end_year) {
+      toast({ title: "Validation Error", description: "End year is required.", variant: "destructive" })
+      return
+    }
+    if (editingYear.start_year >= editingYear.end_year) {
+      toast({ title: "Validation Error", description: "End year must be after start year.", variant: "destructive" })
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      const response = await fetch('/api/academic/years', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingYear.id,
+          label: editingYear.label,
+          start_year: editingYear.start_year,
+          end_year: editingYear.end_year,
+          status: editingYear.status,
+        }),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to update academic year')
+      }
+
+      const updated = await response.json()
+      setAcademicYearsData((prev) =>
+        prev.map((y) => (y.id === updated.id ? updated : y))
+      )
+      setIsEditYearDialogOpen(false)
+      setEditingYear(null)
+      toast({ title: "Academic Year Updated", description: "Academic year has been updated successfully." })
+    } catch (error) {
+      console.error('Academic year save error:', error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : 'Failed to save academic year',
+        variant: "destructive",
+      })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+
+
+  const updateSemesterStatus = async (semesterId: string, newStatus: 'pending' | 'ongoing' | 'completed') => {
+    setIsSaving(true)
+    try {
+      const response = await fetch('/api/academic/semesters', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: semesterId, status: newStatus }),
+      })
+
+      if (!response.ok) throw new Error('Failed to update status')
+
+      const updated = await response.json()
+      setAcademicYearsData(prev => prev.map(year => ({
+        ...year,
+        semesters: year.semesters?.map(sem => sem.id === semesterId ? updated : sem)
+      })))
+
+      toast({ title: "Status Updated", description: "Semester status has been updated successfully." })
+    } catch (error) {
+      toast({ title: "Update Failed", description: "Could not update semester status.", variant: "destructive" })
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -626,10 +1174,6 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
               <GraduationCap className="h-4 w-4" />
               <span className="hidden sm:inline">Academic Years</span>
             </TabsTrigger>
-            <TabsTrigger value="semesters" className="gap-2" disabled={!canManageAllSettings}>
-              <Calendar className="h-4 w-4" />
-              <span className="hidden sm:inline">Semesters</span>
-            </TabsTrigger>
             <TabsTrigger value="subjects" className="gap-2" disabled={!canManageSubjects}>
               <BookOpen className="h-4 w-4" />
               <span className="hidden sm:inline">Subjects</span>
@@ -652,41 +1196,68 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                     <CardTitle>Faculty Departments</CardTitle>
                     <CardDescription>Manage departments within the Faculty of Technology</CardDescription>
                   </div>
-                  <Button disabled={!canManageDepartments}>
+                  <Button disabled={!canManageDepartments} onClick={() => setIsAddDeptDialogOpen(true)}>
                     <Plus className="h-4 w-4 mr-2" />
                     Add Department
                   </Button>
                 </div>
               </CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Department</TableHead>
-                      <TableHead>Code</TableHead>
-                      <TableHead>Head</TableHead>
-                      <TableHead>Staff</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {departmentsData.map((dept) => (
-                      <TableRow key={dept.id}>
-                        <TableCell className="font-medium">{dept.name}</TableCell>
-                        <TableCell>
-                          <Badge className={getDepartmentBadgeColor(dept.code)}>{dept.code}</Badge>
-                        </TableCell>
-                        <TableCell>{dept.head}</TableCell>
-                        <TableCell>{dept.staff}</TableCell>
-                        <TableCell className="text-right">
-                          <Button variant="ghost" size="sm" disabled={!canManageDepartments}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
+                {isLoading ? (
+                  <div className="space-y-3">
+                    {[1, 2, 3, 4, 5].map((i) => (
+                      <div key={i} className="flex items-center gap-4">
+                        <Skeleton className="h-5 w-40" />
+                        <Skeleton className="h-6 w-16 rounded-full" />
+                        <Skeleton className="h-5 w-32" />
+                        <Skeleton className="h-5 w-8" />
+                        <Skeleton className="h-8 w-8 ml-auto" />
+                      </div>
                     ))}
-                  </TableBody>
-                </Table>
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Department</TableHead>
+                        <TableHead>Code</TableHead>
+                        <TableHead>Head</TableHead>
+                        <TableHead>Staff</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {departmentsDataState.map((dept) => (
+                        <TableRow key={dept.id}>
+                          <TableCell className="font-medium">{dept.name}</TableCell>
+                          <TableCell>
+                            <Badge className={getDepartmentBadgeColor(dept.code)}>{dept.code}</Badge>
+                          </TableCell>
+                          <TableCell>{dept.head?.full_name || '-'}</TableCell>
+                          <TableCell>{dept.lecturer_count || 0}</TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={!canManageDepartments}
+                              onClick={() => {
+                                setEditingDept({
+                                  id: dept.id,
+                                  name: dept.name,
+                                  full_name: dept.full_name || '',
+                                  head_id: dept.head_id || '',
+                                })
+                                setIsEditDeptDialogOpen(true)
+                              }}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -700,100 +1271,87 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                     <CardTitle>Academic Years</CardTitle>
                     <CardDescription>Manage academic year periods</CardDescription>
                   </div>
-                  <Button disabled={!canManageAllSettings}>
+                  <Button disabled={!canManageAllSettings} onClick={() => setIsAddYearDialogOpen(true)}>
                     <Plus className="h-4 w-4 mr-2" />
                     Add Academic Year
                   </Button>
                 </div>
               </CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Academic Year</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {academicYears.map((year) => (
-                      <TableRow key={year.id}>
-                        <TableCell className="font-medium">{year.year}</TableCell>
-                        <TableCell>
-                          <Badge variant={year.status === "active" ? "default" : "secondary"}>{year.status}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button variant="ghost" size="sm" disabled={!canManageAllSettings}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
+                {isLoading ? (
+                  <div className="space-y-3">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className="flex items-center gap-4">
+                        <Skeleton className="h-5 w-28" />
+                        <Skeleton className="h-6 w-20 rounded-full" />
+                        <Skeleton className="h-8 w-8 ml-auto" />
+                      </div>
                     ))}
-                  </TableBody>
-                </Table>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {academicYearsData.map((year) => (
+                      <Card key={year.id} className="border bg-slate-50/50">
+                        <CardHeader className="py-4">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-4">
+                              <CardTitle className="text-lg">{year.label}</CardTitle>
+                              <div className="flex gap-2">
+                                {year.status === 'active' && <Badge variant="default">Active</Badge>}
+                                {year.status === 'completed' && <Badge variant="secondary">Completed</Badge>}
+                                {year.status === 'pending' && <Badge variant="outline">Pending</Badge>}
+                              </div>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={!canManageAllSettings}
+                              onClick={() => {
+                                setEditingYear(year)
+                                setIsEditYearDialogOpen(true)
+                              }}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="pt-0">
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-2">
+                            {year.semesters?.map((sem) => (
+                              <div key={sem.id} className="bg-white p-3 rounded-lg border shadow-sm flex flex-col gap-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-sm font-semibold text-slate-700">Year {sem.year_number} Sem {sem.semester_number}</span>
+                                  <Badge variant={sem.status === 'ongoing' ? 'default' : sem.status === 'completed' ? 'secondary' : 'outline'} className="capitalize h-5 px-1.5 text-[10px]">
+                                    {sem.status}
+                                  </Badge>
+                                </div>
+                                <Select
+                                  value={sem.status}
+                                  onValueChange={(val: any) => updateSemesterStatus(sem.id, val)}
+                                  disabled={!canManageAllSettings || isSaving}
+                                >
+                                  <SelectTrigger className="h-8 text-xs">
+                                    <SelectValue placeholder="Status" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="pending">Pending</SelectItem>
+                                    <SelectItem value="ongoing">Ongoing</SelectItem>
+                                    <SelectItem value="completed">Completed</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
 
-          {/* Semesters Tab */}
-          <TabsContent value="semesters" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle>Semesters</CardTitle>
-                    <CardDescription>Manage semester periods and dates</CardDescription>
-                  </div>
-                  <Button disabled={!canManageAllSettings}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Semester
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Semester</TableHead>
-                      <TableHead>Academic Year</TableHead>
-                      <TableHead>Start Date</TableHead>
-                      <TableHead>End Date</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {semesters.map((semester) => (
-                      <TableRow key={semester.id}>
-                        <TableCell className="font-medium">{semester.name}</TableCell>
-                        <TableCell>{semester.year}</TableCell>
-                        <TableCell>{semester.startDate}</TableCell>
-                        <TableCell>{semester.endDate}</TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={
-                              semester.status === "active"
-                                ? "default"
-                                : semester.status === "upcoming"
-                                  ? "outline"
-                                  : "secondary"
-                            }
-                          >
-                            {semester.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button variant="ghost" size="sm" disabled={!canManageAllSettings}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </TabsContent>
+
 
           {/* Subjects Tab */}
           <TabsContent value="subjects" className="space-y-4">
@@ -890,15 +1448,20 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                             <div className="space-y-2">
                               <Label>Semester</Label>
                               <Select
-                                value={selectedSemester.toString()}
-                                onValueChange={(v) => setSelectedSemester(Number.parseInt(v))}
+                                value={selectedSemester}
+                                onValueChange={setSelectedSemester}
                               >
                                 <SelectTrigger>
-                                  <SelectValue />
+                                  <SelectValue placeholder="Select semester" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="1">Semester 1</SelectItem>
-                                  <SelectItem value="2">Semester 2</SelectItem>
+                                  {academicYearsData.map(year => (
+                                    year.semesters?.map(sem => (
+                                      <SelectItem key={sem.id} value={sem.id}>
+                                        {year.label} S{sem.semester_number}
+                                      </SelectItem>
+                                    ))
+                                  ))}
                                 </SelectContent>
                               </Select>
                             </div>
@@ -1111,20 +1674,41 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                                 </SelectContent>
                               </Select>
                             </div>
-                            <div className="space-y-2">
-                              <Label>Semester</Label>
-                              <Select
-                                value={newSubject.semester}
-                                onValueChange={(val) => setNewSubject({ ...newSubject, semester: val })}
-                              >
-                                <SelectTrigger>
-                                  <SelectValue placeholder="Select semester" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="1">Semester 1</SelectItem>
-                                  <SelectItem value="2">Semester 2</SelectItem>
-                                </SelectContent>
-                              </Select>
+                            <div className="space-y-4">
+                              <Label>Semesters</Label>
+                              <ScrollArea className="h-[120px] border rounded-md p-2">
+                                <div className="space-y-3">
+                                  {academicYearsData.map(year => (
+                                    <div key={year.id} className="space-y-1">
+                                      <p className="text-[10px] font-bold text-muted-foreground uppercase">{year.label}</p>
+                                      <div className="grid grid-cols-2 gap-2">
+                                        {year.semesters?.map(sem => (
+                                          <div key={sem.id} className="flex items-center space-x-2">
+                                            <Checkbox
+                                              id={`sem-${sem.id}`}
+                                              checked={newSubject.semester_ids.includes(sem.id)}
+                                              onCheckedChange={(checked) => {
+                                                if (checked) {
+                                                  setNewSubject(prev => ({
+                                                    ...prev,
+                                                    semester_ids: [...prev.semester_ids, sem.id]
+                                                  }))
+                                                } else {
+                                                  setNewSubject(prev => ({
+                                                    ...prev,
+                                                    semester_ids: prev.semester_ids.filter(id => id !== sem.id)
+                                                  }))
+                                                }
+                                              }}
+                                            />
+                                            <label htmlFor={`sem-${sem.id}`} className="text-xs">S{sem.semester_number}</label>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </ScrollArea>
                             </div>
                           </div>
                         </div>
@@ -1189,6 +1773,21 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                         <SelectItem value="4">Year 4</SelectItem>
                       </SelectContent>
                     </Select>
+                    <Select value={semesterFilter} onValueChange={setSemesterFilter}>
+                      <SelectTrigger className="w-[140px]">
+                        <SelectValue placeholder="Semester" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Semesters</SelectItem>
+                        {academicYearsData.map(year => (
+                          year.semesters?.map(sem => (
+                            <SelectItem key={sem.id} value={sem.id}>
+                              {year.label} S{sem.semester_number}
+                            </SelectItem>
+                          ))
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
 
@@ -1206,7 +1805,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredSubjectsUpdates.map((subject) => (
+                    {filteredSubjects.map((subject) => (
                       <TableRow key={subject.id}>
                         <TableCell className="font-mono text-sm">{subject.code}</TableCell>
                         <TableCell className="font-medium">{subject.name}</TableCell>
@@ -1217,8 +1816,18 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                         <TableCell>
                           <Badge variant={subject.type === "Compulsory" ? "default" : "outline"}>{subject.type}</Badge>
                         </TableCell>
-                        <TableCell>
-                          Y{subject.year}/S{subject.semester}
+                        <TableCell className="max-w-[150px]">
+                          <div className="flex flex-wrap gap-1">
+                            {subject.semesters && subject.semesters.length > 0 ? (
+                              subject.semesters.map(s => (
+                                <Badge key={s.semester_id} variant="outline" className="text-[10px] px-1 h-4">
+                                  {s.semester.academic_year.label} S{s.semester.semester_number}
+                                </Badge>
+                              ))
+                            ) : (
+                              <span className="text-xs text-muted-foreground">No semester</span>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell className="text-right">
                           <Button
@@ -1243,7 +1852,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                   </TableBody>
                 </Table>
 
-                {filteredSubjectsUpdates.length === 0 && (
+                {filteredSubjects.length === 0 && (
                   <div className="text-center py-8 text-muted-foreground">No subjects found matching your criteria</div>
                 )}
               </CardContent>
@@ -1609,20 +2218,41 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <Label>Semester</Label>
-              <Select
-                value={newSubject.semester}
-                onValueChange={(val) => setNewSubject((prev) => ({ ...prev, semester: val }))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select semester" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="1">Semester 1</SelectItem>
-                  <SelectItem value="2">Semester 2</SelectItem>
-                </SelectContent>
-              </Select>
+            <div className="space-y-4">
+              <Label>Semesters</Label>
+              <ScrollArea className="h-[120px] border rounded-md p-2">
+                <div className="space-y-3">
+                  {academicYearsData.map(year => (
+                    <div key={year.id} className="space-y-1">
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase">{year.label}</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {year.semesters?.map(sem => (
+                          <div key={sem.id} className="flex items-center space-x-2">
+                            <Checkbox
+                              id={`edit-sem-${sem.id}`}
+                              checked={newSubject.semester_ids.includes(sem.id)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  setNewSubject(prev => ({
+                                    ...prev,
+                                    semester_ids: [...prev.semester_ids, sem.id]
+                                  }))
+                                } else {
+                                  setNewSubject(prev => ({
+                                    ...prev,
+                                    semester_ids: prev.semester_ids.filter(id => id !== sem.id)
+                                  }))
+                                }
+                              }}
+                            />
+                            <label htmlFor={`edit-sem-${sem.id}`} className="text-xs">S{sem.semester_number}</label>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
             </div>
             <div className="space-y-2">
               <Label htmlFor="subject-credits">Credits</Label>
@@ -1664,6 +2294,238 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
               }}
             >
               {editingSubject ? "Update Subject" : "Add Subject"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Department Edit Dialog */}
+      <Dialog open={isEditDeptDialogOpen} onOpenChange={setIsEditDeptDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Edit Department</DialogTitle>
+            <DialogDescription>Update department information.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="dept-name">Department Name</Label>
+              <Input
+                id="dept-name"
+                value={editingDept?.name || ''}
+                onChange={(e) => setEditingDept((prev) => prev ? { ...prev, name: e.target.value } : null)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="dept-full-name">Full Name</Label>
+              <Input
+                id="dept-full-name"
+                value={editingDept?.full_name || ''}
+                onChange={(e) => setEditingDept((prev) => prev ? { ...prev, full_name: e.target.value } : null)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="dept-head">Department Head</Label>
+              <Select
+                value={editingDept?.head_id || ''}
+                onValueChange={(value) => setEditingDept((prev) => prev ? { ...prev, head_id: value } : null)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select head" />
+                </SelectTrigger>
+                <SelectContent>
+                  {usersData.filter(u => ['admin', 'staff_admin', 'project_leader'].includes(u.role)).map((user) => (
+                    <SelectItem key={user.id} value={user.id}>{user.full_name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditDeptDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleSaveDepartment} disabled={isSaving}>
+              {isSaving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Academic Year Edit Dialog */}
+      <Dialog open={isEditYearDialogOpen} onOpenChange={setIsEditYearDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Edit Academic Year</DialogTitle>
+            <DialogDescription>Update academic year details.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="year-label">Label</Label>
+              <Input
+                id="year-label"
+                value={editingYear?.label || ''}
+                onChange={(e) => setEditingYear((prev) => prev ? { ...prev, label: e.target.value } : null)}
+                placeholder="e.g., 2024/2025"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="year-start">Start Year</Label>
+                <Input
+                  id="year-start"
+                  type="number"
+                  value={editingYear?.start_year || ''}
+                  onChange={(e) => setEditingYear((prev) => prev ? { ...prev, start_year: parseInt(e.target.value) } : null)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="year-end">End Year</Label>
+                <Input
+                  id="year-end"
+                  type="number"
+                  value={editingYear?.end_year || ''}
+                  onChange={(e) => setEditingYear((prev) => prev ? { ...prev, end_year: parseInt(e.target.value) } : null)}
+                />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="year-status">Status</Label>
+              <Select
+                value={editingYear?.status || 'pending'}
+                onValueChange={(value: AcademicYearStatus) => setEditingYear((prev) => prev ? { ...prev, status: value } : null)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditYearDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleSaveAcademicYear} disabled={isSaving}>
+              {isSaving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Department Dialog */}
+      <Dialog open={isAddDeptDialogOpen} onOpenChange={setIsAddDeptDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Add New Department</DialogTitle>
+            <DialogDescription>Create a new department in the faculty.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="new-dept-code">Department Code</Label>
+              <Input
+                id="new-dept-code"
+                placeholder="e.g., BST, ET, ICT"
+                value={newDept.code}
+                onChange={(e) => setNewDept((prev) => ({ ...prev, code: e.target.value }))}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="new-dept-name">Department Name</Label>
+              <Input
+                id="new-dept-name"
+                placeholder="e.g., Bio-Systems Technology"
+                value={newDept.name}
+                onChange={(e) => setNewDept((prev) => ({ ...prev, name: e.target.value }))}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="new-dept-head">Department Head</Label>
+              <Select
+                value={newDept.head_id}
+                onValueChange={(value) => setNewDept((prev) => ({ ...prev, head_id: value }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select head" />
+                </SelectTrigger>
+                <SelectContent>
+                  {usersData.filter(u => ['admin', 'staff_admin', 'project_leader'].includes(u.role)).map((user) => (
+                    <SelectItem key={user.id} value={user.id}>{user.full_name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAddDeptDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreateDepartment} disabled={isSaving}>
+              {isSaving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Create Department
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Academic Year Dialog */}
+      <Dialog open={isAddYearDialogOpen} onOpenChange={setIsAddYearDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Add New Academic Year</DialogTitle>
+            <DialogDescription>Setup a new academic year period.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="new-year-label">Label</Label>
+              <Input
+                id="new-year-label"
+                placeholder="e.g., 2024/2025"
+                value={newYear.label}
+                onChange={(e) => setNewYear((prev) => ({ ...prev, label: e.target.value }))}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="new-year-start">Start Year</Label>
+                <Input
+                  id="new-year-start"
+                  type="number"
+                  value={newYear.start_year}
+                  onChange={(e) => setNewYear((prev) => ({ ...prev, start_year: parseInt(e.target.value) }))}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="new-year-end">End Year</Label>
+                <Input
+                  id="new-year-end"
+                  type="number"
+                  value={newYear.end_year}
+                  onChange={(e) => setNewYear((prev) => ({ ...prev, end_year: parseInt(e.target.value) }))}
+                />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="new-year-status">Status</Label>
+              <Select
+                value={newYear.status}
+                onValueChange={(value: AcademicYearStatus) => setNewYear((prev) => ({ ...prev, status: value }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAddYearDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreateAcademicYear} disabled={isSaving}>
+              {isSaving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Create Year
             </Button>
           </DialogFooter>
         </DialogContent>

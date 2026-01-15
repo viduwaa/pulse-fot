@@ -272,16 +272,25 @@ export function Sidebar() {
                   <p className="text-sm font-medium text-sidebar-foreground truncate">{displayName}</p>
                   <p className="text-[11px] text-sidebar-muted truncate">{displayDepartment} Department</p>
                 </div>
-                <button
+                <div
                   onClick={(e) => {
                     e.stopPropagation()
                     setNavigate("notifications")
                   }}
-                  className="relative p-1 hover:bg-sidebar-accent rounded flex-shrink-0"
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setNavigate("notifications")
+                    }
+                  }}
+                  className="relative p-1 hover:bg-sidebar-accent rounded shrink-0 cursor-pointer"
                 >
                   <Bell className="w-4 h-4 text-sidebar-muted" />
                   <span className="absolute -top-1 -right-1 w-2 h-2 bg-destructive rounded-full animate-pulse-ring" />
-                </button>
+                </div>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">

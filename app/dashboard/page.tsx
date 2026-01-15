@@ -6,7 +6,6 @@ import { Sidebar } from "@/components/dashboard/shared/sidebar"
 import { AdminDashboard } from "@/components/dashboard/views/admin-dashboard"
 import { ProjectLeaderDashboard } from "@/components/dashboard/views/project-leader-dashboard"
 import { TeamMemberDashboard } from "@/components/dashboard/views/team-member-dashboard"
-import { DeptAdminDashboard } from "@/components/dashboard/views/dept-admin-dashboard"
 import { StaffAdminDashboard } from "@/components/dashboard/views/staff-admin-dashboard"
 import { TasksView } from "@/components/dashboard/views/tasks-view"
 import { UsersView } from "@/components/dashboard/views/users-view"
@@ -21,6 +20,7 @@ import { ProfileView } from "@/components/dashboard/views/profile-view"
 import { useRoleStore } from "@/lib/store/use-role-store"
 import { ROLE_INFO } from "@/lib/access"
 import { Loader2 } from "lucide-react"
+import { Skeleton } from "@/components/ui/skeleton"
 
 export default function DashboardPage() {
   const { profile, isLoading, isAuthenticated, error } = useAuth()
@@ -56,10 +56,82 @@ export default function DashboardPage() {
 
   if (!mounted || isLoading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background">
-        <div className="text-center space-y-4">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary" />
-          <p className="text-muted-foreground">Loading...</p>
+      <div className="flex h-screen bg-background">
+        {/* Sidebar Skeleton */}
+        <div className="w-64 border-r border-border bg-card p-4 space-y-6">
+          <div className="flex items-center gap-3 px-2">
+            <Skeleton className="h-10 w-10 rounded-xl" />
+            <div className="space-y-1.5">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-3 w-16" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <Skeleton key={i} className="h-10 w-full rounded-lg" />
+            ))}
+          </div>
+          <div className="absolute bottom-4 left-4 right-4 space-y-2">
+            <Skeleton className="h-12 w-full rounded-lg" />
+          </div>
+        </div>
+
+        {/* Main Content Skeleton */}
+        <div className="flex-1 p-8 space-y-8">
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <div className="space-y-2">
+              <Skeleton className="h-9 w-64" />
+              <Skeleton className="h-5 w-48" />
+            </div>
+            <Skeleton className="h-10 w-28" />
+          </div>
+
+          {/* KPI Cards */}
+          <div className="grid grid-cols-4 gap-6">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="border border-border/50 rounded-xl p-6">
+                <div className="flex items-center justify-between">
+                  <div className="space-y-3">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-8 w-16" />
+                    <Skeleton className="h-4 w-32" />
+                  </div>
+                  <Skeleton className="w-14 h-14 rounded-2xl" />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Content Grid */}
+          <div className="grid grid-cols-9 gap-6">
+            <div className="col-span-5 border border-border/50 rounded-xl p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <Skeleton className="w-10 h-10 rounded-xl" />
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-36" />
+                  <Skeleton className="h-4 w-48" />
+                </div>
+              </div>
+              <div className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-16 w-full rounded-lg" />
+                ))}
+              </div>
+            </div>
+            <div className="col-span-4 border border-border/50 rounded-xl p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <Skeleton className="w-10 h-10 rounded-xl" />
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-32" />
+                  <Skeleton className="h-4 w-44" />
+                </div>
+              </div>
+              <div className="h-[280px] flex items-center justify-center">
+                <Skeleton className="w-48 h-48 rounded-full" />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     )
@@ -129,8 +201,9 @@ export default function DashboardPage() {
 
     // Role-Specific Dashboard Views
     if (currentView === "admin-dashboard" || !currentView) {
-      if (isSuperAdmin) return <AdminDashboard onTaskSelect={setTaskSelect} onNavigate={setNavigate} />
-      if (isAdmin) return <DeptAdminDashboard />
+      if (isSuperAdmin || isAdmin) {
+        return <AdminDashboard onTaskSelect={setTaskSelect} onNavigate={setNavigate} />
+      }
       if (isProjectLeader) return <ProjectLeaderDashboard />
       if (isTeamMember) return <TeamMemberDashboard />
       if (isStaffAdmin) return <StaffAdminDashboard />

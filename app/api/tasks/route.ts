@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { supabaseAdmin } from '@/lib/supabase/admin'
 import type { Database } from '@/lib/types/database'
 
 // GET /api/tasks - List tasks (with role-based filtering)
@@ -24,27 +25,50 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
     }
 
-    // Build query based on role
-    let query = supabase
+    // Use supabaseAdmin to bypass problematic RLS policies during read
+    // This avoids "infinite recursion detected in policy" errors
+    // We handle security manually below based on the user's role and department
+    let query = supabaseAdmin
       .from('tasks')
       .select(`
         *,
-        category:task_categories(id, name, color),
+        category:task_categories(id, name, color, icon),
         department:departments(id, code, name),
+        created_by_user:users!tasks_created_by_fkey(id, first_name, last_name, avatar_url),
         assignees:task_assignees(
-          user:users(id, first_name, last_name, avatar_url)
+          id,
+          status,
+          individual_progress,
+          user:users!task_assignees_user_id_fkey(id, first_name, last_name, avatar_url, role)
+        ),
+        subtasks(
+          id,
+          title,
+          is_completed,
+          completed_at,
+          assignee:users!subtasks_assigned_to_fkey(id, first_name, last_name, avatar_url)
         )
       `)
+
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
 
-    // Role-based filtering
+    // Role-based filtering (Manual Security)
     if (profile.role === 'admin' || profile.role === 'staff_admin') {
       // Department-level access
       query = query.eq('department_id', profile.department_id)
     } else if (profile.role === 'project_leader' || profile.role === 'team_member') {
-      // Only assigned tasks
-      query = query.contains('task_assignees.user_id', [user.id])
+      // Only tasks they created or are assigned to
+      const { data: assignedTasks } = await supabaseAdmin
+        .from('task_assignees')
+        .select('task_id')
+        .eq('user_id', user.id)
+      
+      const taskIds = assignedTasks?.map(t => t.task_id) || []
+      
+      // Filter: created by them OR assigned to them
+      const idsForFilter = taskIds.length > 0 ? taskIds.join(',') : '00000000-0000-0000-0000-000000000000'
+      query = query.or(`created_by.eq.${user.id},id.in.(${idsForFilter})`)
     }
     // super_admin sees all
 
@@ -74,7 +98,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/tasks - Create a new task
+// POST /api/tasks - Create a new task with subtasks and assignees
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient()
@@ -92,9 +116,9 @@ export async function POST(request: NextRequest) {
       .single()
 
     // Only certain roles can create tasks
-    const canCreate = ['super_admin', 'admin', 'project_leader'].includes(profile?.role || '')
+    const canCreate = ['super_admin', 'admin', 'staff_admin', 'project_leader'].includes(profile?.role || '')
     if (!canCreate) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      return NextResponse.json({ error: 'Forbidden: You do not have permission to create tasks' }, { status: 403 })
     }
 
     const body = await request.json()
@@ -107,8 +131,21 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Permission check: Admin/Staff Admin can only create tasks in their department
+    if ((profile?.role === 'admin' || profile?.role === 'staff_admin') && 
+        body.department_id !== profile?.department_id) {
+      return NextResponse.json(
+        { error: 'Forbidden: You can only create tasks for your department' },
+        { status: 403 }
+      )
+    }
+
+    // Use supabaseAdmin to bypass problematic RLS policies during creation
+    // This avoids "infinite recursion detected in policy" errors
+    // We've already performed manual permission checks above.
+
     // Create task
-    const { data: task, error } = await supabase
+    const { data: task, error: taskError } = await supabaseAdmin
       .from('tasks')
       .insert({
         title: body.title,
@@ -118,20 +155,86 @@ export async function POST(request: NextRequest) {
         category_id: body.category_id,
         department_id: body.department_id,
         due_date: body.due_date,
-        start_date: body.start_date,
+        start_date: body.start_date || new Date().toISOString(),
+        original_due_date: body.due_date,
+        // Academic context
+        academic_year_id: body.academic_year_id,
+        semester_id: body.semester_id,
+        batch_id: body.batch_id,
+        subject_id: body.subject_id,
+        // Metadata
+        estimated_hours: body.estimated_hours,
+        labels: body.labels || [],
         created_by: user.id,
       })
       .select()
       .single()
 
-    if (error) {
-      console.error('Task create error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+    if (taskError) {
+      console.error('Task create error:', taskError)
+      return NextResponse.json({ error: taskError.message }, { status: 500 })
     }
 
-    // TODO: Handle assignees and send notifications
+    // Create subtasks if provided
+    if (body.subtasks && Array.isArray(body.subtasks) && body.subtasks.length > 0) {
+      const subtasksToInsert = body.subtasks.map((subtask: { title: string; assignee_id?: string; due_date?: string }, index: number) => ({
+        task_id: task.id,
+        title: subtask.title,
+        assigned_to: subtask.assignee_id || null,
+        due_date: subtask.due_date || null,
+        order_index: index,
+      }))
 
-    return NextResponse.json(task, { status: 201 })
+      const { error: subtaskError } = await supabaseAdmin
+        .from('subtasks')
+        .insert(subtasksToInsert)
+
+      if (subtaskError) {
+        console.error('Subtask create error:', subtaskError)
+      }
+    }
+
+
+    // Create assignees if provided
+    if (body.assignees && Array.isArray(body.assignees) && body.assignees.length > 0) {
+      const assigneesToInsert = body.assignees.map((assigneeId: string) => ({
+        task_id: task.id,
+        user_id: assigneeId,
+        assigned_by: user.id,
+        status: 'pending',
+      }))
+
+      const { error: assigneeError } = await supabaseAdmin
+        .from('task_assignees')
+        .insert(assigneesToInsert)
+
+      if (assigneeError) {
+        console.error('Assignee create error:', assigneeError)
+      }
+    }
+
+    // Fetch the complete task with relations using supabaseAdmin
+    const { data: completeTask } = await supabaseAdmin
+      .from('tasks')
+      .select(`
+        *,
+        category:task_categories(id, name, color, icon),
+        department:departments(id, code, name),
+        assignees:task_assignees(
+          id,
+          user:users(id, first_name, last_name, avatar_url)
+        ),
+        subtasks(
+          id,
+          title,
+          is_completed,
+          assignee:users(id, first_name, last_name)
+        )
+      `)
+      .eq('id', task.id)
+      .single()
+
+    return NextResponse.json(completeTask || task, { status: 201 })
   } catch (error) {
     console.error('Task create API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

@@ -1,28 +1,27 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import {
-  CalendarIcon,
-  Check,
-  FileText,
-  ListTodo,
-  ChevronRight,
-  ChevronLeft,
-  Circle,
-  CheckCircle2,
-  AlertCircle,
-  Plus,
-  Trash2,
-  Save,
-  FolderOpen,
+    CalendarIcon,
+    Check,
+    FileText,
+    ListTodo,
+    ChevronRight,
+    ChevronLeft,
+    Circle,
+    CheckCircle2,
+    AlertCircle,
+    Plus,
+    Trash2,
+    Loader2,
 } from "lucide-react"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -36,1159 +35,832 @@ import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { format } from "date-fns"
 import { useToast } from "@/hooks/use-toast"
-import { DEPARTMENTS, type Department, type UserRole, type LecturerType } from "@/lib/types"
+import { useAuth } from "@/lib/auth/auth-context"
 
-interface CreateTaskModalProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  currentUserRole?: UserRole
-  currentUserDepartment?: Department
-  categories?: TaskCategory[] // Added categories prop to access templates
+// Types for API responses
+interface ApiDepartment {
+    id: string
+    code: string
+    name: string
+    full_name: string | null
+    color: string | null
 }
 
-interface Lecturer {
-  id: string
-  name: string
-  department: Department
-  type: LecturerType
-  avatar?: string
-  taskCount?: number
+interface ApiCategory {
+    id: string
+    name: string
+    code: string
+    color: string | null
+    icon: string | null
+    requires_academic_context: boolean
+    templates: ApiTemplate[]
+}
+
+interface ApiTemplate {
+    id: string
+    name: string
+    subtasks: ApiTemplateSubtask[]
+}
+
+interface ApiTemplateSubtask {
+    id: string
+    title: string
+    due_offset_days: number | null
+}
+
+interface ApiUser {
+    id: string
+    first_name: string
+    last_name: string
+    full_name: string
+    avatar_url: string | null
+    role: string
+    lecturer_type: string | null
+    department_id: string
+    department: { id: string; code: string; name: string } | null
 }
 
 interface SubtaskInput {
-  id: string
-  title: string
-  assigneeId: string
-  dueDate?: Date
+    id: string
+    title: string
+    assigneeId: string
+    dueDate?: Date
 }
 
-// Updated SubtaskTemplate interface to include dueOffset
-interface SubtaskTemplate {
-  id: string
-  name: string
-  categoryId: string
-  subtasks: { id: string; title: string; dueOffset?: number }[]
-  createdAt: string
-}
-
-// TaskCategory interface for managing templates
-interface TaskCategory {
-  id: string
-  name: string
-  requiresAcademic: boolean
-  icon: string
-  templates?: SubtaskTemplate[]
-}
-
-// Sample data
-const lecturers: Lecturer[] = [
-  { id: "1", name: "Dr. Perera", department: "IT", type: "senior", taskCount: 5 },
-  { id: "2", name: "Prof. Fernando", department: "EET", type: "senior", taskCount: 3 },
-  { id: "3", name: "Dr. Silva", department: "BPT", type: "senior", taskCount: 4 },
-  { id: "4", name: "Dr. Jayasinghe", department: "IT", type: "junior", taskCount: 7 },
-  { id: "5", name: "Prof. Bandara", department: "MTT", type: "senior", taskCount: 2 },
-  { id: "6", name: "Dr. Wijeratne", department: "FDT", type: "junior", taskCount: 6 },
-  { id: "7", name: "Dr. Kumari", department: "FDT", type: "senior", taskCount: 4 },
-  { id: "8", name: "Prof. Rathnayake", department: "BPT", type: "senior", taskCount: 3 },
-  { id: "9", name: "Mr. Dissanayake", department: "IT", type: "temporary", taskCount: 8 },
-  { id: "10", name: "Ms. Weerasinghe", department: "EET", type: "demonstrator", taskCount: 2 },
-]
-
-const departmentHeads: Lecturer[] = [
-  { id: "h1", name: "Prof. Wickramasinghe", department: "IT", type: "senior" },
-  { id: "h2", name: "Prof. Senanayake", department: "EET", type: "senior" },
-  { id: "h3", name: "Prof. Mendis", department: "BPT", type: "senior" },
-  { id: "h4", name: "Prof. Nanayakkara", department: "MTT", type: "senior" },
-  { id: "h5", name: "Prof. Ranasinghe", department: "FDT", type: "senior" },
-]
-
-// Task categories with their properties
-const taskCategories: TaskCategory[] = [
-  {
-    id: "paper-marking",
-    name: "Paper Marking",
-    requiresAcademic: true,
-    icon: "📝",
-    templates: [
-      {
-        id: "st1",
-        name: "Paper Marking Steps",
-        categoryId: "paper-marking",
-        subtasks: [
-          { id: "s1", title: "Receive and count answer scripts", dueOffset: 1 },
-          { id: "s2", title: "Prepare marking scheme", dueOffset: 2 },
-          { id: "s3", title: "Complete sample marking", dueOffset: 3 },
-          { id: "s4", title: "Mark all papers", dueOffset: 7 },
-          { id: "s5", title: "Enter marks to system", dueOffset: 9 },
-          { id: "s6", title: "Submit results", dueOffset: 10 },
-        ],
-        createdAt: "2024-01-15",
-      },
-    ],
-  },
-  { id: "teaching", name: "Teaching", requiresAcademic: true, icon: "📚" },
-  { id: "academic", name: "Academic Responsibility", requiresAcademic: true, icon: "🎓" },
-  {
-    id: "supervision",
-    name: "Student Supervision",
-    requiresAcademic: true,
-    icon: "👥",
-    templates: [
-      {
-        id: "st2",
-        name: "Research Supervision Tasks",
-        categoryId: "supervision",
-        subtasks: [
-          { id: "s1", title: "Review student proposal", dueOffset: 2 },
-          { id: "s2", title: "Schedule weekly meetings", dueOffset: 1 },
-          { id: "s3", title: "Review literature review chapter", dueOffset: 7 },
-          { id: "s4", title: "Guide methodology development", dueOffset: 14 },
-          { id: "s5", title: "Evaluate final thesis draft", dueOffset: 30 },
-        ],
-        createdAt: "2024-02-20",
-      },
-    ],
-  },
-  { id: "research", name: "Research Work", requiresAcademic: false, icon: "🔬" },
-  { id: "administrative", name: "Administrative", requiresAcademic: false, icon: "📋" },
-  { id: "outreach", name: "Industry Outreach", requiresAcademic: false, icon: "🤝" },
-]
-
-const academicYears = [
-  { value: "2025/2026", label: "2025/2026" },
-  { value: "2024/2025", label: "2024/2025 (Current)" },
-  { value: "2023/2024", label: "2023/2024" },
-]
-
-const batchYears = [
-  { value: "2024", label: "2024 Batch (1st Year)" },
-  { value: "2023", label: "2023 Batch (2nd Year)" },
-  { value: "2022", label: "2022 Batch (3rd Year)" },
-  { value: "2021", label: "2021 Batch (4th Year)" },
-]
-
-const subjectsByDepartment: Record<Department, { code: string; name: string }[]> = {
-  IT: [
-    { code: "ICT 11213", name: "Programming Fundamentals" },
-    { code: "ICT 12223", name: "Data Structures" },
-    { code: "ICT 21233", name: "Database Systems" },
-    { code: "ICT 31243", name: "Software Engineering" },
-    { code: "ICT 32253", name: "Web Technologies" },
-    { code: "ICT 41263", name: "Machine Learning" },
-  ],
-  MTT: [
-    { code: "MTT 11213", name: "Materials Science" },
-    { code: "MTT 21223", name: "Polymer Technology" },
-    { code: "MTT 31233", name: "Ceramic Materials" },
-  ],
-  BPT: [
-    { code: "BPT 11213", name: "Biotechnology Fundamentals" },
-    { code: "BPT 21223", name: "Microbiology" },
-    { code: "BPT 31233", name: "Bioprocess Engineering" },
-  ],
-  FDT: [
-    { code: "FDT 11213", name: "Food Chemistry" },
-    { code: "FDT 21223", name: "Food Processing" },
-    { code: "FDT 31233", name: "Food Safety" },
-  ],
-  EET: [
-    { code: "EET 11213", name: "Circuit Theory" },
-    { code: "EET 21223", name: "Digital Electronics" },
-    { code: "EET 31233", name: "Power Systems" },
-  ],
-}
-
-const lecturerTypeLabels: Record<LecturerType, string> = {
-  senior: "Senior",
-  junior: "Junior",
-  temporary: "Temporary",
-  demonstrator: "Demonstrator",
+interface CreateTaskModalProps {
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    onTaskCreated?: () => void
 }
 
 type WizardStep = "details" | "subtasks" | "review"
 
 const WIZARD_STEPS: { id: WizardStep; label: string; icon: typeof FileText }[] = [
-  { id: "details", label: "Task Details", icon: FileText },
-  { id: "subtasks", label: "Subtasks", icon: ListTodo },
-  { id: "review", label: "Review", icon: Check },
+    { id: "details", label: "Task Details", icon: FileText },
+    { id: "subtasks", label: "Subtasks", icon: ListTodo },
+    { id: "review", label: "Review", icon: Check },
 ]
 
 export function CreateTaskModal({
-  open,
-  onOpenChange,
-  currentUserRole = "super_admin",
-  currentUserDepartment,
-  categories = taskCategories, // Use passed categories or default
+    open,
+    onOpenChange,
+    onTaskCreated,
 }: CreateTaskModalProps) {
-  const { toast } = useToast()
-  const [currentStep, setCurrentStep] = useState<WizardStep>("details")
+    const { toast } = useToast()
+    const { profile } = useAuth()
+    const [currentStep, setCurrentStep] = useState<WizardStep>("details")
+    const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Task details
-  const [taskName, setTaskName] = useState("")
-  const [category, setCategory] = useState("")
-  const [description, setDescription] = useState("")
-  const [deadline, setDeadline] = useState<Date>()
-  const [priority, setPriority] = useState("")
+    // API Data
+    const [departments, setDepartments] = useState<ApiDepartment[]>([])
+    const [categories, setCategories] = useState<ApiCategory[]>([])
+    const [users, setUsers] = useState<ApiUser[]>([])
+    const [isLoadingData, setIsLoadingData] = useState(true)
 
-  const [selectedDepartment, setSelectedDepartment] = useState<Department | "">("")
+    // Task details
+    const [taskName, setTaskName] = useState("")
+    const [categoryId, setCategoryId] = useState("")
+    const [description, setDescription] = useState("")
+    const [deadline, setDeadline] = useState<Date>()
+    const [priority, setPriority] = useState("")
+    const [selectedDepartmentId, setSelectedDepartmentId] = useState("")
 
-  // Academic context
-  const [academicYear, setAcademicYear] = useState("")
-  const [batchYear, setBatchYear] = useState("")
-  const [semester, setSemester] = useState("")
-  const [subjectCode, setSubjectCode] = useState("")
-  const [includeAcademicContext, setIncludeAcademicContext] = useState(false)
+    // Academic context
+    const [includeAcademicContext, setIncludeAcademicContext] = useState(false)
 
-  const [subtasks, setSubtasks] = useState<SubtaskInput[]>([])
-  const [newSubtaskTitle, setNewSubtaskTitle] = useState("")
-  const [showLoadTemplateDialog, setShowLoadTemplateDialog] = useState(false)
-  const [showSaveTemplateDialog, setShowSaveTemplateDialog] = useState(false)
-  const [newTemplateName, setNewTemplateName] = useState("")
+    // Subtasks
+    const [subtasks, setSubtasks] = useState<SubtaskInput[]>([])
+    const [newSubtaskTitle, setNewSubtaskTitle] = useState("")
 
-  const isSuperAdmin = currentUserRole === "super_admin"
-  const isDeptHead = currentUserRole === "admin"
+    // Permissions
+    const isSuperAdmin = profile?.role === "super_admin"
+    const canSelectDepartment = isSuperAdmin
 
-  const selectedCategoryData = categories.find((c) => c.id === category)
-  const requiresAcademic = selectedCategoryData?.requiresAcademic ?? false
+    // Get selected category data
+    const selectedCategory = categories.find((c) => c.id === categoryId)
+    const requiresAcademic = selectedCategory?.requires_academic_context ?? false
 
-  // Get available subjects based on selected department
-  const availableSubjects =
-    selectedDepartment && selectedDepartment in subjectsByDepartment
-      ? subjectsByDepartment[selectedDepartment as Department]
-      : []
+    // Filter users by selected department
+    const availableUsers = selectedDepartmentId
+        ? users.filter((u) => u.department_id === selectedDepartmentId)
+        : users
 
-  // Get lecturers for subtask assignment based on department
-  const availableLecturers = selectedDepartment
-    ? [
-      ...lecturers.filter((l) => l.department === selectedDepartment),
-      ...departmentHeads.filter((h) => h.department === selectedDepartment),
-    ]
-    : [...lecturers, ...departmentHeads]
-
-  const availableTemplatesForCategory: SubtaskTemplate[] =
-    selectedCategoryData?.templates?.map((t) => ({
-      id: t.id,
-      name: t.name,
-      categoryId: t.categoryId,
-      // Ensure subtasks have id, title, and optional dueOffset
-      subtasks: t.subtasks.map((s, idx) => ({
-        id: `${t.id}-${idx}`, // Generate a unique ID for the subtask if not present or to ensure uniqueness
-        title: s.title,
-        dueOffset: s.dueOffset,
-      })),
-      createdAt: t.createdAt,
-    })) || []
-
-  useEffect(() => {
-    if (isDeptHead && currentUserDepartment && !selectedDepartment) {
-      setSelectedDepartment(currentUserDepartment)
-    }
-  }, [isDeptHead, currentUserDepartment, selectedDepartment])
-
-  useEffect(() => {
-    if (!requiresAcademic && !includeAcademicContext) {
-      setAcademicYear("")
-      setBatchYear("")
-      setSemester("")
-      setSubjectCode("")
-    }
-  }, [category, requiresAcademic, includeAcademicContext])
-
-  const validateStep = (step: WizardStep): { valid: boolean; errors: string[] } => {
-    const errors: string[] = []
-
-    switch (step) {
-      case "details":
-        if (!taskName.trim()) errors.push("Task name is required")
-        if (!category) errors.push("Category is required")
-        if (!deadline) errors.push("Deadline is required")
-        if (!priority) errors.push("Priority is required")
-        if (!selectedDepartment) errors.push("Department is required")
-        if (requiresAcademic || includeAcademicContext) {
-          if (!academicYear) errors.push("Academic year is required")
-          if (!batchYear) errors.push("Batch year is required")
-          if (!semester) errors.push("Semester is required")
+    // Fetch data when modal opens
+    useEffect(() => {
+        if (open) {
+            fetchData()
         }
-        break
-      case "subtasks":
-        if (subtasks.length === 0) {
-          errors.push("At least one subtask is required")
+    }, [open])
+
+    // Set department for non-super-admins
+    useEffect(() => {
+        if (!canSelectDepartment && profile?.departmentId) {
+            setSelectedDepartmentId(profile.departmentId)
         }
-        const subtasksWithoutAssignee = subtasks.filter((s) => !s.assigneeId)
-        if (subtasksWithoutAssignee.length > 0) {
-          errors.push("All subtasks must have an assignee")
+    }, [canSelectDepartment, profile?.departmentId])
+
+    const fetchData = async () => {
+        setIsLoadingData(true)
+        try {
+            const [deptRes, catRes, userRes] = await Promise.all([
+                fetch('/api/departments'),
+                fetch('/api/categories'),
+                fetch('/api/users'),
+            ])
+
+            if (deptRes.ok) {
+                const deptData = await deptRes.json()
+                setDepartments(deptData)
+            }
+
+            if (catRes.ok) {
+                const catData = await catRes.json()
+                setCategories(catData)
+            }
+
+            if (userRes.ok) {
+                const userData = await userRes.json()
+                setUsers(userData)
+            }
+        } catch (error) {
+            console.error('Failed to fetch data:', error)
+            toast({
+                title: "Error",
+                description: "Failed to load form data. Please try again.",
+                variant: "destructive",
+            })
+        } finally {
+            setIsLoadingData(false)
         }
-        break
     }
 
-    return { valid: errors.length === 0, errors }
-  }
+    // Fetch users when department changes (for super admin)
+    const fetchUsersByDepartment = useCallback(async (departmentId: string) => {
+        if (!departmentId) return
+        try {
+            const res = await fetch(`/api/users?department_id=${departmentId}`)
+            if (res.ok) {
+                const data = await res.json()
+                setUsers(data)
+            }
+        } catch (error) {
+            console.error('Failed to fetch users:', error)
+        }
+    }, [])
 
-  const currentStepIndex = WIZARD_STEPS.findIndex((s) => s.id === currentStep)
+    const validateStep = (step: WizardStep): { valid: boolean; errors: string[] } => {
+        const errors: string[] = []
 
-  const goToNextStep = () => {
-    const validation = validateStep(currentStep)
-    if (!validation.valid) {
-      toast({
-        title: "Please complete required fields",
-        description: validation.errors[0],
-        variant: "destructive",
-      })
-      return
+        switch (step) {
+            case "details":
+                if (!taskName.trim()) errors.push("Task name is required")
+                if (!categoryId) errors.push("Category is required")
+                if (!deadline) errors.push("Deadline is required")
+                if (!priority) errors.push("Priority is required")
+                if (!selectedDepartmentId) errors.push("Department is required")
+                break
+            case "subtasks":
+                if (subtasks.length === 0) {
+                    errors.push("At least one subtask is required")
+                }
+                const subtasksWithoutAssignee = subtasks.filter((s) => !s.assigneeId)
+                if (subtasksWithoutAssignee.length > 0) {
+                    errors.push("All subtasks must have an assignee")
+                }
+                break
+        }
+
+        return { valid: errors.length === 0, errors }
     }
 
-    const nextIndex = currentStepIndex + 1
-    if (nextIndex < WIZARD_STEPS.length) {
-      setCurrentStep(WIZARD_STEPS[nextIndex].id)
-    }
-  }
+    const currentStepIndex = WIZARD_STEPS.findIndex((s) => s.id === currentStep)
 
-  const goToPrevStep = () => {
-    const prevIndex = currentStepIndex - 1
-    if (prevIndex >= 0) {
-      setCurrentStep(WIZARD_STEPS[prevIndex].id)
-    }
-  }
-
-  const goToStep = (step: WizardStep) => {
-    const targetIndex = WIZARD_STEPS.findIndex((s) => s.id === step)
-    if (targetIndex <= currentStepIndex) {
-      setCurrentStep(step)
-    } else {
-      for (let i = currentStepIndex; i < targetIndex; i++) {
-        const validation = validateStep(WIZARD_STEPS[i].id)
+    const goToNextStep = () => {
+        const validation = validateStep(currentStep)
         if (!validation.valid) {
-          toast({
-            title: "Please complete previous steps",
-            description: validation.errors[0],
-            variant: "destructive",
-          })
-          return
+            toast({
+                title: "Please complete required fields",
+                description: validation.errors[0],
+                variant: "destructive",
+            })
+            return
         }
-      }
-      setCurrentStep(step)
-    }
-  }
 
-  const handleAddSubtask = () => {
-    if (!newSubtaskTitle.trim()) return
-    setSubtasks((prev) => [
-      ...prev,
-      {
-        id: `subtask-${Date.now()}`,
-        title: newSubtaskTitle.trim(),
-        assigneeId: "",
-        dueDate: undefined,
-      },
-    ])
-    setNewSubtaskTitle("")
-  }
-
-  const handleRemoveSubtask = (id: string) => {
-    setSubtasks((prev) => prev.filter((s) => s.id !== id))
-  }
-
-  const handleSubtaskAssigneeChange = (subtaskId: string, assigneeId: string) => {
-    setSubtasks((prev) => prev.map((s) => (s.id === subtaskId ? { ...s, assigneeId } : s)))
-  }
-
-  const handleSubtaskDueDateChange = (subtaskId: string, dueDate: Date | undefined) => {
-    setSubtasks((prev) => prev.map((s) => (s.id === subtaskId ? { ...s, dueDate } : s)))
-  }
-
-  const handleLoadTemplate = (template: SubtaskTemplate) => {
-    const newSubtasks: SubtaskInput[] = template.subtasks.map((s, index) => ({
-      id: `subtask-${Date.now()}-${index}`,
-      title: s.title,
-      assigneeId: "",
-      // Use dueOffset from template if available, convert to ISO string date
-      dueDate: s.dueOffset !== undefined ? new Date(Date.now() + s.dueOffset * 24 * 60 * 60 * 1000) : undefined,
-    }))
-    setSubtasks(newSubtasks)
-    setShowLoadTemplateDialog(false)
-    toast({
-      title: "Template Loaded",
-      description: `Loaded ${template.subtasks.length} subtasks from "${template.name}". Please assign team members.`,
-    })
-  }
-
-  const handleSaveAsTemplate = () => {
-    if (!newTemplateName.trim()) {
-      toast({
-        title: "Template Name Required",
-        description: "Please enter a name for the template.",
-        variant: "destructive",
-      })
-      return
+        const nextIndex = currentStepIndex + 1
+        if (nextIndex < WIZARD_STEPS.length) {
+            setCurrentStep(WIZARD_STEPS[nextIndex].id)
+        }
     }
 
-    const newTemplate: SubtaskTemplate = {
-      id: `template-${Date.now()}`,
-      name: newTemplateName.trim(),
-      categoryId: category, // Assuming the current category is where the template should be saved
-      subtasks: subtasks.map((s) => ({
-        id: s.id, // Keep existing subtask IDs for the template
-        title: s.title,
-        dueOffset: s.dueDate ? Math.round((s.dueDate.getTime() - Date.now()) / (24 * 60 * 60 * 1000)) : undefined,
-      })),
-      createdAt: new Date().toISOString(),
+    const goToPrevStep = () => {
+        const prevIndex = currentStepIndex - 1
+        if (prevIndex >= 0) {
+            setCurrentStep(WIZARD_STEPS[prevIndex].id)
+        }
     }
 
-    // In a real app, you would save this to your backend or state management
-    // For this example, we'll just log it and show a toast
-    console.log("Saving template:", newTemplate)
-    toast({
-      title: "Template Saved",
-      description: `"${newTemplateName}" has been saved as a template.`,
-    })
+    const goToStep = (step: WizardStep) => {
+        const targetIndex = WIZARD_STEPS.findIndex((s) => s.id === step)
+        if (targetIndex <= currentStepIndex) {
+            setCurrentStep(step)
+        } else {
+            for (let i = currentStepIndex; i < targetIndex; i++) {
+                const validation = validateStep(WIZARD_STEPS[i].id)
+                if (!validation.valid) {
+                    toast({
+                        title: "Please complete previous steps",
+                        description: validation.errors[0],
+                        variant: "destructive",
+                    })
+                    return
+                }
+            }
+            setCurrentStep(step)
+        }
+    }
 
-    setNewTemplateName("")
-    setShowSaveTemplateDialog(false)
-  }
+    const handleAddSubtask = () => {
+        if (!newSubtaskTitle.trim()) return
+        setSubtasks((prev) => [
+            ...prev,
+            {
+                id: `subtask-${Date.now()}`,
+                title: newSubtaskTitle.trim(),
+                assigneeId: "",
+                dueDate: undefined,
+            },
+        ])
+        setNewSubtaskTitle("")
+    }
 
-  const handleSubmit = () => {
-    for (const step of WIZARD_STEPS.slice(0, -1)) {
-      const validation = validateStep(step.id)
-      if (!validation.valid) {
+    const handleRemoveSubtask = (id: string) => {
+        setSubtasks((prev) => prev.filter((s) => s.id !== id))
+    }
+
+    const handleSubtaskAssigneeChange = (subtaskId: string, assigneeId: string) => {
+        setSubtasks((prev) => prev.map((s) => (s.id === subtaskId ? { ...s, assigneeId } : s)))
+    }
+
+    const handleSubtaskDueDateChange = (subtaskId: string, dueDate: Date | undefined) => {
+        setSubtasks((prev) => prev.map((s) => (s.id === subtaskId ? { ...s, dueDate } : s)))
+    }
+
+    const handleLoadTemplate = (template: ApiTemplate) => {
+        const now = Date.now()
+        const newSubtasks: SubtaskInput[] = template.subtasks.map((s, index) => ({
+            id: `subtask-${now}-${index}`,
+            title: s.title,
+            assigneeId: "",
+            dueDate: s.due_offset_days !== null
+                ? new Date(now + s.due_offset_days * 24 * 60 * 60 * 1000)
+                : undefined,
+        }))
+        setSubtasks(newSubtasks)
         toast({
-          title: "Missing Fields",
-          description: validation.errors[0],
-          variant: "destructive",
+            title: "Template Loaded",
+            description: `Loaded ${template.subtasks.length} subtasks. Please assign team members.`,
         })
-        setCurrentStep(step.id)
-        return
-      }
     }
 
-    // Get unique assignees from subtasks
-    const uniqueAssignees = [...new Set(subtasks.map((s) => s.assigneeId))]
-    const assigneeNames = uniqueAssignees.map((id) => {
-      const lecturer = availableLecturers.find((l) => l.id === id)
-      return lecturer?.name || "Unknown"
-    })
+    const handleSubmit = async () => {
+        // Validate all steps
+        for (const step of WIZARD_STEPS.slice(0, -1)) {
+            const validation = validateStep(step.id)
+            if (!validation.valid) {
+                toast({
+                    title: "Missing Fields",
+                    description: validation.errors[0],
+                    variant: "destructive",
+                })
+                setCurrentStep(step.id)
+                return
+            }
+        }
 
-    const academicInfo =
-      (requiresAcademic || includeAcademicContext) && academicYear && batchYear && semester
-        ? ` for ${batchYears.find((b) => b.value === batchYear)?.label}, Semester ${semester}`
-        : ""
+        setIsSubmitting(true)
 
-    toast({
-      title: "Task Created Successfully",
-      description: `"${taskName}"${academicInfo} with ${subtasks.length} subtasks assigned to ${uniqueAssignees.length} team member(s): ${assigneeNames.join(", ")}. Notifications sent via email and chat.`,
-    })
+        try {
+            // Get unique assignees
+            const uniqueAssignees = [...new Set(subtasks.map((s) => s.assigneeId))]
 
-    resetForm()
-    onOpenChange(false)
-  }
+            const response = await fetch('/api/tasks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: taskName,
+                    description,
+                    priority,
+                    category_id: categoryId,
+                    department_id: selectedDepartmentId,
+                    due_date: deadline?.toISOString(),
+                    start_date: new Date().toISOString(),
+                    subtasks: subtasks.map((s) => ({
+                        title: s.title,
+                        assignee_id: s.assigneeId,
+                        due_date: s.dueDate?.toISOString(),
+                    })),
+                    assignees: uniqueAssignees,
+                }),
+            })
 
-  const resetForm = () => {
-    setTaskName("")
-    setCategory("")
-    setDescription("")
-    setDeadline(undefined)
-    setPriority("")
-    setSelectedDepartment(isDeptHead && currentUserDepartment ? currentUserDepartment : "")
-    setAcademicYear("")
-    setBatchYear("")
-    setSemester("")
-    setSubjectCode("")
-    setIncludeAcademicContext(false)
-    setSubtasks([])
-    setNewSubtaskTitle("")
-    setCurrentStep("details")
-  }
+            if (!response.ok) {
+                const error = await response.json()
+                throw new Error(error.error || 'Failed to create task')
+            }
 
-  const getStepStatus = (step: WizardStep): "complete" | "current" | "upcoming" | "error" => {
-    const stepIndex = WIZARD_STEPS.findIndex((s) => s.id === step)
-    if (stepIndex < currentStepIndex) {
-      const validation = validateStep(step)
-      return validation.valid ? "complete" : "error"
+            toast({
+                title: "Task Created Successfully",
+                description: `"${taskName}" has been created with ${subtasks.length} subtask(s).`,
+            })
+
+            resetForm()
+            onOpenChange(false)
+            onTaskCreated?.()
+        } catch (error) {
+            console.error('Task creation error:', error)
+            toast({
+                title: "Error",
+                description: error instanceof Error ? error.message : 'Failed to create task',
+                variant: "destructive",
+            })
+        } finally {
+            setIsSubmitting(false)
+        }
     }
-    if (stepIndex === currentStepIndex) return "current"
-    return "upcoming"
-  }
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(open) => {
-        if (!open) resetForm()
-        onOpenChange(open)
-      }}
-    >
-      <DialogContent className="sm:max-w-[900px] h-[85vh] flex flex-col p-0">
-        <DialogHeader className="px-6 pt-6 pb-4 border-b shrink-0">
-          <DialogTitle className="font-[family-name:var(--font-display)] text-xl">Create New Task</DialogTitle>
-          <DialogDescription>
-            {isSuperAdmin
-              ? "Create a task with subtasks and assign team members across all departments."
-              : `Create a task with subtasks for your department.`}
-          </DialogDescription>
-        </DialogHeader>
+    const resetForm = () => {
+        setTaskName("")
+        setCategoryId("")
+        setDescription("")
+        setDeadline(undefined)
+        setPriority("")
+        setSelectedDepartmentId(canSelectDepartment ? "" : (profile?.departmentId || ""))
+        setIncludeAcademicContext(false)
+        setSubtasks([])
+        setNewSubtaskTitle("")
+        setCurrentStep("details")
+    }
 
-        <div className="px-6 py-4 bg-muted/30 border-b shrink-0">
-          <div className="flex items-center justify-between">
-            {WIZARD_STEPS.map((step, index) => {
-              const status = getStepStatus(step.id)
-              const Icon = step.icon
+    const getStepStatus = (step: WizardStep): "complete" | "current" | "upcoming" | "error" => {
+        const stepIndex = WIZARD_STEPS.findIndex((s) => s.id === step)
+        if (stepIndex < currentStepIndex) {
+            const validation = validateStep(step)
+            return validation.valid ? "complete" : "error"
+        }
+        if (stepIndex === currentStepIndex) return "current"
+        return "upcoming"
+    }
 
-              return (
-                <div key={step.id} className="flex items-center flex-1">
-                  <button
-                    onClick={() => goToStep(step.id)}
-                    className={cn(
-                      "flex items-center gap-2 px-3 py-2 rounded-lg transition-colors",
-                      status === "current" && "bg-primary text-primary-foreground",
-                      status === "complete" && "bg-primary/10 text-primary hover:bg-primary/20",
-                      status === "error" && "bg-destructive/10 text-destructive",
-                      status === "upcoming" && "text-muted-foreground hover:bg-muted",
-                    )}
-                  >
-                    <div className="flex items-center justify-center w-6 h-6">
-                      {status === "complete" ? (
-                        <CheckCircle2 className="w-5 h-5" />
-                      ) : status === "error" ? (
-                        <AlertCircle className="w-5 h-5" />
-                      ) : status === "current" ? (
-                        <Icon className="w-5 h-5" />
-                      ) : (
-                        <Circle className="w-5 h-5" />
-                      )}
+    // Get department and category names for review
+    const selectedDept = departments.find((d) => d.id === selectedDepartmentId)
+    const selectedCat = categories.find((c) => c.id === categoryId)
+
+    if (isLoadingData && open) {
+        return (
+            <Dialog open={open} onOpenChange={onOpenChange}>
+                <DialogContent className="sm:max-w-[500px]">
+                    <DialogHeader className="sr-only">
+                        <DialogTitle>Loading</DialogTitle>
+                    </DialogHeader>
+                    <div className="flex items-center justify-center py-12">
+                        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                        <span className="ml-3 text-muted-foreground">Loading...</span>
                     </div>
-                    <span className="text-sm font-medium hidden sm:inline">{step.label}</span>
-                  </button>
-                  {index < WIZARD_STEPS.length - 1 && (
-                    <div
-                      className={cn(
-                        "flex-1 h-0.5 mx-2",
-                        status === "complete" || status === "current" ? "bg-primary/30" : "bg-border",
-                      )}
-                    />
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </div>
+                </DialogContent>
+            </Dialog>
+        )
+    }
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
-          {/* Step 1: Task Details */}
-          {currentStep === "details" && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2 space-y-2">
-                  <Label htmlFor="taskName">Task Name *</Label>
-                  <Input
-                    id="taskName"
-                    placeholder="e.g., Mark IT3050 Final Exam Papers"
-                    value={taskName}
-                    onChange={(e) => setTaskName(e.target.value)}
-                  />
-                </div>
+    return (
+        <Dialog
+            open={open}
+            onOpenChange={(open) => {
+                if (!open) resetForm()
+                onOpenChange(open)
+            }}
+        >
+            <DialogContent className="sm:max-w-[900px] h-[85vh] flex flex-col p-0">
+                <DialogHeader className="px-6 pt-6 pb-4 border-b shrink-0">
+                    <DialogTitle className="font-display text-xl">Create New Task</DialogTitle>
+                    <DialogDescription>
+                        {isSuperAdmin
+                            ? "Create a task with subtasks and assign team members across all departments."
+                            : `Create a task with subtasks for your department.`}
+                    </DialogDescription>
+                </DialogHeader>
 
-                <div className="space-y-2">
-                  <Label>Category *</Label>
-                  <Select value={category} onValueChange={setCategory}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {categories.map((cat) => (
-                        <SelectItem key={cat.id} value={cat.id}>
-                          <span className="flex items-center gap-2">
-                            <span>{cat.icon}</span>
-                            {cat.name}
-                            {cat.requiresAcademic && (
-                              <Badge variant="outline" className="text-[10px] ml-1">
-                                Academic
-                              </Badge>
-                            )}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {/* Step Indicator */}
+                <div className="px-6 py-4 bg-muted/30 border-b shrink-0">
+                    <div className="flex items-center justify-between">
+                        {WIZARD_STEPS.map((step, index) => {
+                            const status = getStepStatus(step.id)
+                            const Icon = step.icon
 
-                <div className="space-y-2">
-                  <Label>Department *</Label>
-                  <Select
-                    value={selectedDepartment}
-                    onValueChange={(val) => {
-                      setSelectedDepartment(val as Department)
-                      // Reset subtask assignees when department changes
-                      setSubtasks((prev) => prev.map((s) => ({ ...s, assigneeId: "" })))
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select department" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {DEPARTMENTS.map((dept) => (
-                        <SelectItem key={dept.code} value={dept.code}>
-                          {dept.name} ({dept.code})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Priority *</Label>
-                  <Select value={priority} onValueChange={setPriority}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select priority" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="low">
-                        <span className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                          Low
-                        </span>
-                      </SelectItem>
-                      <SelectItem value="medium">
-                        <span className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-yellow-500" />
-                          Medium
-                        </span>
-                      </SelectItem>
-                      <SelectItem value="high">
-                        <span className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-orange-500" />
-                          High
-                        </span>
-                      </SelectItem>
-                      <SelectItem value="critical">
-                        <span className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-red-500" />
-                          Critical
-                        </span>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Deadline *</Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        className={cn(
-                          "w-full justify-start text-left font-normal",
-                          !deadline && "text-muted-foreground",
-                        )}
-                      >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {deadline ? format(deadline, "PPP") : "Pick a date"}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={deadline}
-                        onSelect={setDeadline}
-                        initialFocus
-                        disabled={(date) => date < new Date()}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </div>
-
-                <div className="col-span-2 space-y-2">
-                  <Label htmlFor="description">Description</Label>
-                  <Textarea
-                    id="description"
-                    placeholder="Add task details and instructions..."
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    rows={3}
-                  />
-                </div>
-              </div>
-
-              {/* Academic Context */}
-              {(requiresAcademic || includeAcademicContext) && (
-                <div className="p-4 rounded-lg border bg-muted/30 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Academic Context</Label>
-                    {requiresAcademic && (
-                      <Badge variant="secondary" className="text-xs">
-                        Required for this category
-                      </Badge>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label className="text-xs text-muted-foreground">Academic Year *</Label>
-                      <Select value={academicYear} onValueChange={setAcademicYear}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select year" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {academicYears.map((year) => (
-                            <SelectItem key={year.value} value={year.value}>
-                              {year.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-xs text-muted-foreground">Batch *</Label>
-                      <Select value={batchYear} onValueChange={setBatchYear}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select batch" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {batchYears.map((batch) => (
-                            <SelectItem key={batch.value} value={batch.value}>
-                              {batch.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-xs text-muted-foreground">Semester *</Label>
-                      <Select value={semester} onValueChange={setSemester}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select semester" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="1">Semester 1</SelectItem>
-                          <SelectItem value="2">Semester 2</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-xs text-muted-foreground">Subject (Optional)</Label>
-                      <Select value={subjectCode} onValueChange={setSubjectCode} disabled={!selectedDepartment}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select subject" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {availableSubjects.map((subject) => (
-                            <SelectItem key={subject.code} value={subject.code}>
-                              {subject.code} - {subject.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Toggle for non-academic tasks */}
-              {!requiresAcademic && (
-                <div className="flex items-center justify-between p-4 rounded-lg border">
-                  <div>
-                    <Label>Include Academic Context</Label>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Link this task to a specific batch, semester, or subject
-                    </p>
-                  </div>
-                  <Switch checked={includeAcademicContext} onCheckedChange={setIncludeAcademicContext} />
-                </div>
-              )}
-            </div>
-          )}
-
-          {currentStep === "subtasks" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-medium">Subtasks *</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Add subtasks and assign team members. Each subtask requires an assignee.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setShowLoadTemplateDialog(true)}>
-                    <FolderOpen className="w-4 h-4 mr-1" />
-                    Load Template
-                  </Button>
-                  {subtasks.length > 0 && (
-                    <Button variant="outline" size="sm" onClick={() => setShowSaveTemplateDialog(true)}>
-                      <Save className="w-4 h-4 mr-1" />
-                      Save as Template
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              {/* Add new subtask */}
-              <div className="flex items-center gap-2 p-4 border rounded-lg bg-muted/30">
-                <Input
-                  placeholder="Enter subtask title..."
-                  value={newSubtaskTitle}
-                  onChange={(e) => setNewSubtaskTitle(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleAddSubtask()}
-                  className="flex-1"
-                />
-                <Button onClick={handleAddSubtask} disabled={!newSubtaskTitle.trim()}>
-                  <Plus className="w-4 h-4 mr-1" />
-                  Add
-                </Button>
-              </div>
-
-              {/* Subtasks list */}
-              {subtasks.length > 0 ? (
-                <div className="space-y-3">
-                  {subtasks.map((subtask, index) => {
-                    const assignee = availableLecturers.find((l) => l.id === subtask.assigneeId)
-                    return (
-                      <div
-                        key={subtask.id}
-                        className={cn(
-                          "p-4 rounded-lg border transition-all",
-                          !subtask.assigneeId && "border-destructive/50 bg-destructive/5",
-                        )}
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="flex items-center justify-center w-6 h-6 rounded-full bg-muted text-sm font-medium shrink-0">
-                            {index + 1}
-                          </div>
-                          <div className="flex-1 space-y-3">
-                            <div className="flex items-center justify-between">
-                              <span className="font-medium">{subtask.title}</span>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                onClick={() => handleRemoveSubtask(subtask.id)}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                              <div className="space-y-1">
-                                <Label className="text-xs text-muted-foreground">Assignee *</Label>
-                                <Select
-                                  value={subtask.assigneeId}
-                                  onValueChange={(value) => handleSubtaskAssigneeChange(subtask.id, value)}
-                                >
-                                  <SelectTrigger className={cn(!subtask.assigneeId && "border-destructive")}>
-                                    <SelectValue placeholder="Select assignee" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {availableLecturers.map((lecturer) => (
-                                      <SelectItem key={lecturer.id} value={lecturer.id}>
-                                        <span className="flex items-center gap-2">
-                                          {lecturer.name}
-                                          <Badge variant="outline" className="text-[10px]">
-                                            {lecturerTypeLabels[lecturer.type]}
-                                          </Badge>
-                                        </span>
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                              <div className="space-y-1">
-                                <Label className="text-xs text-muted-foreground">Due Date (Optional)</Label>
-                                <Popover>
-                                  <PopoverTrigger asChild>
-                                    <Button
-                                      variant="outline"
-                                      className={cn(
-                                        "w-full justify-start text-left font-normal",
-                                        !subtask.dueDate && "text-muted-foreground",
-                                      )}
+                            return (
+                                <div key={step.id} className="flex items-center flex-1">
+                                    <button
+                                        onClick={() => goToStep(step.id)}
+                                        className={cn(
+                                            "flex items-center gap-2 px-3 py-2 rounded-lg transition-colors",
+                                            status === "current" && "bg-primary text-primary-foreground",
+                                            status === "complete" && "bg-primary/10 text-primary hover:bg-primary/20",
+                                            status === "error" && "bg-destructive/10 text-destructive",
+                                            status === "upcoming" && "text-muted-foreground hover:bg-muted",
+                                        )}
                                     >
-                                      <CalendarIcon className="mr-2 h-4 w-4" />
-                                      {subtask.dueDate ? format(subtask.dueDate, "PPP") : "Pick a date"}
-                                    </Button>
-                                  </PopoverTrigger>
-                                  <PopoverContent className="w-auto p-0" align="start">
-                                    <Calendar
-                                      mode="single"
-                                      selected={subtask.dueDate}
-                                      onSelect={(date) => handleSubtaskDueDateChange(subtask.id, date)}
-                                      initialFocus
-                                      disabled={(date) => date < new Date() || Boolean(deadline && date > deadline)}
+                                        <div className="flex items-center justify-center w-6 h-6">
+                                            {status === "complete" ? (
+                                                <CheckCircle2 className="w-5 h-5" />
+                                            ) : status === "error" ? (
+                                                <AlertCircle className="w-5 h-5" />
+                                            ) : status === "current" ? (
+                                                <Icon className="w-5 h-5" />
+                                            ) : (
+                                                <Circle className="w-5 h-5" />
+                                            )}
+                                        </div>
+                                        <span className="text-sm font-medium hidden sm:inline">{step.label}</span>
+                                    </button>
+                                    {index < WIZARD_STEPS.length - 1 && (
+                                        <div
+                                            className={cn(
+                                                "flex-1 h-0.5 mx-2",
+                                                status === "complete" || status === "current" ? "bg-primary/30" : "bg-border",
+                                            )}
+                                        />
+                                    )}
+                                </div>
+                            )
+                        })}
+                    </div>
+                </div>
+
+                {/* Content */}
+                <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
+                    {/* Step 1: Task Details */}
+                    {currentStep === "details" && (
+                        <div className="space-y-6">
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="col-span-2 space-y-2">
+                                    <Label htmlFor="taskName">Task Name *</Label>
+                                    <Input
+                                        id="taskName"
+                                        placeholder="e.g., Mark IT3050 Final Exam Papers"
+                                        value={taskName}
+                                        onChange={(e) => setTaskName(e.target.value)}
                                     />
-                                  </PopoverContent>
-                                </Popover>
-                              </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label>Category *</Label>
+                                    <Select value={categoryId} onValueChange={setCategoryId}>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select category" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {categories.map((cat) => (
+                                                <SelectItem key={cat.id} value={cat.id}>
+                                                    <span className="flex items-center gap-2">
+                                                        {cat.icon && <span>{cat.icon}</span>}
+                                                        {cat.name}
+                                                        {cat.requires_academic_context && (
+                                                            <Badge variant="outline" className="text-[10px] ml-1">
+                                                                Academic
+                                                            </Badge>
+                                                        )}
+                                                    </span>
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label>Department *</Label>
+                                    <Select
+                                        value={selectedDepartmentId}
+                                        onValueChange={(val) => {
+                                            setSelectedDepartmentId(val)
+                                            // Reset subtask assignees when department changes
+                                            setSubtasks((prev) => prev.map((s) => ({ ...s, assigneeId: "" })))
+                                            // Fetch users for the new department (super admin)
+                                            if (canSelectDepartment) {
+                                                fetchUsersByDepartment(val)
+                                            }
+                                        }}
+                                        disabled={!canSelectDepartment}
+                                    >
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select department" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {departments.map((dept) => (
+                                                <SelectItem key={dept.id} value={dept.id}>
+                                                    {dept.name} ({dept.code})
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label>Priority *</Label>
+                                    <Select value={priority} onValueChange={setPriority}>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select priority" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="low">
+                                                <span className="flex items-center gap-2">
+                                                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                                    Low
+                                                </span>
+                                            </SelectItem>
+                                            <SelectItem value="medium">
+                                                <span className="flex items-center gap-2">
+                                                    <span className="w-2 h-2 rounded-full bg-yellow-500" />
+                                                    Medium
+                                                </span>
+                                            </SelectItem>
+                                            <SelectItem value="high">
+                                                <span className="flex items-center gap-2">
+                                                    <span className="w-2 h-2 rounded-full bg-orange-500" />
+                                                    High
+                                                </span>
+                                            </SelectItem>
+                                            <SelectItem value="critical">
+                                                <span className="flex items-center gap-2">
+                                                    <span className="w-2 h-2 rounded-full bg-red-500" />
+                                                    Critical
+                                                </span>
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label>Deadline *</Label>
+                                    <Popover>
+                                        <PopoverTrigger asChild>
+                                            <Button
+                                                variant="outline"
+                                                className={cn(
+                                                    "w-full justify-start text-left font-normal",
+                                                    !deadline && "text-muted-foreground",
+                                                )}
+                                            >
+                                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                                {deadline ? format(deadline, "PPP") : "Pick a date"}
+                                            </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0" align="start">
+                                            <Calendar
+                                                mode="single"
+                                                selected={deadline}
+                                                onSelect={setDeadline}
+                                                initialFocus
+                                                disabled={(date) => date < new Date()}
+                                            />
+                                        </PopoverContent>
+                                    </Popover>
+                                </div>
+
+                                <div className="col-span-2 space-y-2">
+                                    <Label htmlFor="description">Description</Label>
+                                    <Textarea
+                                        id="description"
+                                        placeholder="Add task details and instructions..."
+                                        value={description}
+                                        onChange={(e) => setDescription(e.target.value)}
+                                        rows={3}
+                                    />
+                                </div>
                             </div>
-                          </div>
+
+                            {/* Academic Context Toggle */}
+                            {!requiresAcademic && (
+                                <div className="flex items-center justify-between p-4 rounded-lg border">
+                                    <div>
+                                        <Label>Include Academic Context</Label>
+                                        <p className="text-xs text-muted-foreground mt-0.5">
+                                            Link this task to a specific batch, semester, or subject
+                                        </p>
+                                    </div>
+                                    <Switch checked={includeAcademicContext} onCheckedChange={setIncludeAcademicContext} />
+                                </div>
+                            )}
                         </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div className="text-center py-12 border rounded-lg bg-muted/30">
-                  <ListTodo className="w-12 h-12 mx-auto mb-3 text-muted-foreground/50" />
-                  <p className="font-medium text-muted-foreground">No subtasks added</p>
-                  <p className="text-sm text-muted-foreground">
-                    Add subtasks to break down the main task into manageable pieces
-                  </p>
-                </div>
-              )}
-
-              {/* Summary */}
-              {subtasks.length > 0 && (
-                <div className="p-4 rounded-lg bg-primary/5 border border-primary/20">
-                  <div className="flex items-center gap-3">
-                    <CheckCircle2 className="w-5 h-5 text-primary" />
-                    <div>
-                      <p className="font-medium text-sm">
-                        {subtasks.length} subtask{subtasks.length > 1 ? "s" : ""} added
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {subtasks.filter((s) => s.assigneeId).length} assigned,{" "}
-                        {subtasks.filter((s) => !s.assigneeId).length} need assignment
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Step 3: Review */}
-          {currentStep === "review" && (
-            <div className="space-y-6">
-              <div>
-                <h3 className="font-medium mb-4">Review Task Details</h3>
-
-                <div className="space-y-4">
-                  {/* Task Info */}
-                  <div className="p-4 rounded-lg border space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">Task Name</span>
-                      <span className="font-medium">{taskName}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">Category</span>
-                      <Badge variant="secondary">{selectedCategoryData?.name}</Badge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">Department</span>
-                      <span>{DEPARTMENTS.find((d) => d.code === selectedDepartment)?.name}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">Priority</span>
-                      <Badge
-                        className={cn(
-                          priority === "critical" && "bg-red-500",
-                          priority === "high" && "bg-orange-500",
-                          priority === "medium" && "bg-yellow-500",
-                          priority === "low" && "bg-emerald-500",
-                        )}
-                      >
-                        {priority}
-                      </Badge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">Deadline</span>
-                      <span>{deadline ? format(deadline, "PPP") : "-"}</span>
-                    </div>
-                    {description && (
-                      <div className="pt-2 border-t">
-                        <span className="text-sm text-muted-foreground">Description</span>
-                        <p className="mt-1 text-sm">{description}</p>
-                      </div>
                     )}
-                  </div>
 
-                  {/* Academic Context */}
-                  {(requiresAcademic || includeAcademicContext) && (
-                    <div className="p-4 rounded-lg border bg-muted/30 space-y-3">
-                      <h4 className="font-medium text-sm">Academic Context</h4>
-                      <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div>
-                          <span className="text-muted-foreground">Academic Year:</span>
-                          <span className="ml-2">{academicYear}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Batch:</span>
-                          <span className="ml-2">{batchYears.find((b) => b.value === batchYear)?.label}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Semester:</span>
-                          <span className="ml-2">{semester}</span>
-                        </div>
-                        {subjectCode && (
-                          <div>
-                            <span className="text-muted-foreground">Subject:</span>
-                            <span className="ml-2">{subjectCode}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                    {/* Step 2: Subtasks */}
+                    {currentStep === "subtasks" && (
+                        <div className="space-y-6">
+                            {/* Load from Template */}
+                            {selectedCategory?.templates && selectedCategory.templates.length > 0 && (
+                                <div className="p-4 rounded-lg border bg-muted/30">
+                                    <Label className="text-sm font-medium">Load from Template</Label>
+                                    <div className="flex gap-2 mt-2 flex-wrap">
+                                        {selectedCategory.templates.map((template) => (
+                                            <Button
+                                                key={template.id}
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => handleLoadTemplate(template)}
+                                            >
+                                                {template.name} ({template.subtasks.length} subtasks)
+                                            </Button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
-                  {/* Subtasks Review */}
-                  <div className="p-4 rounded-lg border space-y-3">
-                    <h4 className="font-medium text-sm">Subtasks ({subtasks.length})</h4>
-                    <div className="space-y-2">
-                      {subtasks.map((subtask, index) => {
-                        const assignee = availableLecturers.find((l) => l.id === subtask.assigneeId)
-                        return (
-                          <div key={subtask.id} className="flex items-center justify-between p-2 rounded bg-muted/50">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-muted-foreground">{index + 1}.</span>
-                              <span className="text-sm">{subtask.title}</span>
+                            {/* Add Subtask */}
+                            <div className="flex gap-2">
+                                <Input
+                                    placeholder="Enter subtask title..."
+                                    value={newSubtaskTitle}
+                                    onChange={(e) => setNewSubtaskTitle(e.target.value)}
+                                    onKeyDown={(e) => e.key === "Enter" && handleAddSubtask()}
+                                />
+                                <Button onClick={handleAddSubtask} disabled={!newSubtaskTitle.trim()}>
+                                    <Plus className="w-4 h-4 mr-1" />
+                                    Add
+                                </Button>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <Badge variant="outline" className="text-xs">
-                                {assignee?.name || "Unassigned"}
-                              </Badge>
-                              {subtask.dueDate && (
-                                <span className="text-xs text-muted-foreground">
-                                  {format(subtask.dueDate, "MMM d")}
-                                </span>
-                              )}
+
+                            {/* Subtask List */}
+                            <div className="space-y-3">
+                                {subtasks.length === 0 ? (
+                                    <div className="text-center py-8 text-muted-foreground">
+                                        <ListTodo className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                                        <p>No subtasks added yet</p>
+                                        <p className="text-sm">Add subtasks or load from a template</p>
+                                    </div>
+                                ) : (
+                                    subtasks.map((subtask, index) => (
+                                        <div key={subtask.id} className="flex gap-3 items-start p-3 rounded-lg border bg-card">
+                                            <span className="text-sm font-medium text-muted-foreground w-6">
+                                                {index + 1}.
+                                            </span>
+                                            <div className="flex-1 space-y-2">
+                                                <p className="font-medium">{subtask.title}</p>
+                                                <div className="flex gap-2 flex-wrap">
+                                                    <Select
+                                                        value={subtask.assigneeId}
+                                                        onValueChange={(val) => handleSubtaskAssigneeChange(subtask.id, val)}
+                                                    >
+                                                        <SelectTrigger className="w-[200px]">
+                                                            <SelectValue placeholder="Select assignee" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {availableUsers.map((user) => (
+                                                                <SelectItem key={user.id} value={user.id}>
+                                                                    {user.full_name}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                    <Popover>
+                                                        <PopoverTrigger asChild>
+                                                            <Button variant="outline" size="sm">
+                                                                <CalendarIcon className="w-4 h-4 mr-1" />
+                                                                {subtask.dueDate ? format(subtask.dueDate, "MMM d") : "Due date"}
+                                                            </Button>
+                                                        </PopoverTrigger>
+                                                        <PopoverContent className="w-auto p-0">
+                                                            <Calendar
+                                                                mode="single"
+                                                                selected={subtask.dueDate}
+                                                                onSelect={(d) => handleSubtaskDueDateChange(subtask.id, d)}
+                                                                disabled={(date) => date < new Date()}
+                                                            />
+                                                        </PopoverContent>
+                                                    </Popover>
+                                                </div>
+                                            </div>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="text-destructive hover:text-destructive"
+                                                onClick={() => handleRemoveSubtask(subtask.id)}
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </Button>
+                                        </div>
+                                    ))
+                                )}
                             </div>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
+                        </div>
+                    )}
 
-                  {/* Notification Info */}
-                  <div className="p-4 rounded-lg bg-primary/5 border border-primary/20">
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                        <Check className="w-4 h-4 text-primary" />
-                      </div>
-                      <div>
-                        <p className="font-medium text-sm">Ready to Create</p>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          All {[...new Set(subtasks.map((s) => s.assigneeId))].length} assignees will receive
-                          notifications via email and the in-app chat system.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+                    {/* Step 3: Review */}
+                    {currentStep === "review" && (
+                        <div className="space-y-6">
+                            <div className="p-4 rounded-lg border bg-muted/30">
+                                <h3 className="font-semibold mb-4">Task Summary</h3>
+                                <dl className="space-y-3 text-sm">
+                                    <div className="flex justify-between">
+                                        <dt className="text-muted-foreground">Task Name:</dt>
+                                        <dd className="font-medium">{taskName}</dd>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <dt className="text-muted-foreground">Department:</dt>
+                                        <dd className="font-medium">{selectedDept?.name} ({selectedDept?.code})</dd>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <dt className="text-muted-foreground">Category:</dt>
+                                        <dd className="font-medium">{selectedCat?.name}</dd>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <dt className="text-muted-foreground">Priority:</dt>
+                                        <dd>
+                                            <Badge className={cn(
+                                                priority === "critical" && "bg-red-500",
+                                                priority === "high" && "bg-orange-500",
+                                                priority === "medium" && "bg-yellow-500",
+                                                priority === "low" && "bg-emerald-500",
+                                            )}>
+                                                {priority}
+                                            </Badge>
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <dt className="text-muted-foreground">Deadline:</dt>
+                                        <dd className="font-medium">{deadline && format(deadline, "PPP")}</dd>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <dt className="text-muted-foreground">Subtasks:</dt>
+                                        <dd className="font-medium">{subtasks.length}</dd>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <dt className="text-muted-foreground">Assignees:</dt>
+                                        <dd className="font-medium">{new Set(subtasks.map(s => s.assigneeId)).size}</dd>
+                                    </div>
+                                </dl>
+                            </div>
+
+                            {description && (
+                                <div className="p-4 rounded-lg border">
+                                    <h4 className="font-medium mb-2">Description</h4>
+                                    <p className="text-sm text-muted-foreground">{description}</p>
+                                </div>
+                            )}
+
+                            <div className="p-4 rounded-lg border">
+                                <h4 className="font-medium mb-3">Subtasks ({subtasks.length})</h4>
+                                <div className="space-y-2">
+                                    {subtasks.map((subtask, idx) => {
+                                        const assignee = users.find(u => u.id === subtask.assigneeId)
+                                        return (
+                                            <div key={subtask.id} className="flex items-center gap-2 text-sm">
+                                                <span className="text-muted-foreground">{idx + 1}.</span>
+                                                <span className="flex-1">{subtask.title}</span>
+                                                <Badge variant="outline">{assignee?.full_name || "Unassigned"}</Badge>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
-              </div>
-            </div>
-          )}
-        </div>
 
-        <DialogFooter className="px-6 py-4 border-t bg-muted/30 shrink-0">
-          <div className="flex items-center justify-between w-full">
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <div className="flex items-center gap-2">
-              {currentStep !== "details" && (
-                <Button variant="outline" onClick={goToPrevStep}>
-                  <ChevronLeft className="w-4 h-4 mr-1" />
-                  Back
-                </Button>
-              )}
-              {currentStep !== "review" ? (
-                <Button onClick={goToNextStep}>
-                  Next
-                  <ChevronRight className="w-4 h-4 ml-1" />
-                </Button>
-              ) : (
-                <Button onClick={handleSubmit} className="bg-primary hover:bg-primary/90">
-                  <Check className="w-4 h-4 mr-1" />
-                  Create Task
-                </Button>
-              )}
-            </div>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-
-      {/* Load Template Dialog */}
-      <Dialog open={showLoadTemplateDialog} onOpenChange={setShowLoadTemplateDialog}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle>Load Subtask Template</DialogTitle>
-            <DialogDescription>
-              Load a saved template to quickly add subtasks. Assignees will need to be set manually.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 max-h-[400px] overflow-y-auto">
-            {availableTemplatesForCategory.length > 0 ? (
-              availableTemplatesForCategory.map((template) => (
-                <div
-                  key={template.id}
-                  className="p-4 rounded-lg border hover:border-primary/50 hover:bg-muted/50 cursor-pointer transition-all"
-                  onClick={() => handleLoadTemplate(template)}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="font-medium">{template.name}</h4>
-                      <p className="text-sm text-muted-foreground">{template.subtasks.length} subtasks</p>
+                {/* Footer */}
+                <DialogFooter className="px-6 py-4 border-t shrink-0">
+                    <div className="flex justify-between w-full">
+                        <Button
+                            variant="outline"
+                            onClick={goToPrevStep}
+                            disabled={currentStepIndex === 0}
+                        >
+                            <ChevronLeft className="w-4 h-4 mr-1" />
+                            Back
+                        </Button>
+                        <div className="flex gap-2">
+                            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+                                Cancel
+                            </Button>
+                            {currentStep !== "review" ? (
+                                <Button onClick={goToNextStep}>
+                                    Next
+                                    <ChevronRight className="w-4 h-4 ml-1" />
+                                </Button>
+                            ) : (
+                                <Button onClick={handleSubmit} disabled={isSubmitting}>
+                                    {isSubmitting ? (
+                                        <>
+                                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                            Creating...
+                                        </>
+                                    ) : (
+                                        "Create Task"
+                                    )}
+                                </Button>
+                            )}
+                        </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                  </div>
-                  <div className="mt-2 text-xs text-muted-foreground">
-                    {template.subtasks.slice(0, 3).map((s, i) => (
-                      <span key={s.id}>
-                        {i + 1}. {s.title}
-                        {i < 2 && template.subtasks.length > 1 && " • "}
-                      </span>
-                    ))}
-                    {template.subtasks.length > 3 && ` +${template.subtasks.length - 3} more`}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="text-center py-8 text-muted-foreground">
-                <FolderOpen className="w-10 h-10 mx-auto mb-2 opacity-50" />
-                <p>No templates available for this category or no templates saved.</p>
-              </div>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Save Template Dialog */}
-      <Dialog open={showSaveTemplateDialog} onOpenChange={setShowSaveTemplateDialog}>
-        <DialogContent className="sm:max-w-[400px]">
-          <DialogHeader>
-            <DialogTitle>Save as Template</DialogTitle>
-            <DialogDescription>
-              Save current subtasks as a reusable template. Assignees will not be saved.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label>Template Name</Label>
-              <Input
-                placeholder="e.g., Paper Marking Checklist"
-                value={newTemplateName}
-                onChange={(e) => setNewTemplateName(e.target.value)}
-              />
-            </div>
-            <div className="p-3 rounded-lg bg-muted/50 text-sm">
-              <p className="font-medium mb-2">Subtasks to save ({subtasks.length}):</p>
-              <ul className="space-y-1 text-muted-foreground">
-                {subtasks.slice(0, 5).map((s, i) => (
-                  <li key={s.id}>
-                    {i + 1}. {s.title}
-                  </li>
-                ))}
-                {subtasks.length > 5 && <li>+{subtasks.length - 5} more...</li>}
-              </ul>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowSaveTemplateDialog(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSaveAsTemplate}>
-              <Save className="w-4 h-4 mr-1" />
-              Save Template
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </Dialog>
-  )
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    )
 }

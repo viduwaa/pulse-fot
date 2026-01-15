@@ -154,17 +154,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             async (event, newSession) => {
                 if (!mounted) return
 
-                setSession(newSession)
-                setUser(newSession?.user ?? null)
+                console.log('Auth event:', event)
 
-                if (newSession?.user) {
-                    setIsLoading(true)
-                    const userProfile = await fetchProfile(newSession.user.id)
-                    if (mounted) {
-                        setProfile(userProfile)
-                        setIsLoading(false)
+                // Handle session updates silently for token refresh and focus events
+                if (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
+                    // Just update session silently, don't trigger loading
+                    if (newSession) {
+                        setSession(newSession)
+                        setUser(newSession.user)
                     }
-                } else {
+                    return
+                }
+
+                // Only handle actual sign in/out events
+                if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+                    setSession(newSession)
+                    setUser(newSession?.user ?? null)
+
+                    if (newSession?.user) {
+                        const userProfile = await fetchProfile(newSession.user.id)
+                        if (mounted) {
+                            setProfile(userProfile)
+                        }
+                    }
+                } else if (event === 'SIGNED_OUT') {
+                    setSession(null)
+                    setUser(null)
                     setProfile(null)
                     setError(null)
                 }

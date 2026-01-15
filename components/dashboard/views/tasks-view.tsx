@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect, useCallback } from "react"
 import {
   Search,
   Filter,
@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Circle,
   Timer,
+  Loader2,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -47,120 +48,18 @@ import { type UserRole, type Department } from "@/lib/access"
 import { getDepartmentInfo } from "@/lib/types/department"
 import { getTaskStatusColor } from "@/lib/types/task"
 import { Separator } from "@/components/ui/separator"
+import { format, isAfter } from "date-fns"
 
 interface TasksViewProps {
   onTaskSelect: (taskId: string) => void
   currentUserRole?: UserRole
 }
 
-const allTasks: TaskCardData[] = [
-  {
-    id: "1",
-    title: "Final Year Research Evaluation",
-    department: "IT" as Department,
-    category: "Academic",
-    priority: "critical",
-    status: "in-progress",
-    dueDate: "Dec 10, 2025",
-    deadlineDate: new Date("2025-12-10"),
-    assignee: { name: "Dr. Perera", avatar: "DP" },
-    isDelayed: false,
-    delayCount: 0,
-  },
-  {
-    id: "2",
-    title: "Semester 1 Paper Marking - CS301",
-    department: "IT" as Department,
-    category: "Academic",
-    priority: "high",
-    status: "delayed",
-    dueDate: "Dec 12, 2025",
-    deadlineDate: new Date("2025-12-12"),
-    assignee: { name: "Dr. Silva", avatar: "DS" },
-    isDelayed: true,
-    delayCount: 2,
-  },
-  {
-    id: "3",
-    title: "Lab Equipment Inventory Report",
-    department: "EET" as Department,
-    category: "Administrative",
-    priority: "high",
-    status: "in-progress",
-    dueDate: "Dec 8, 2025",
-    deadlineDate: new Date("2025-12-08"),
-    assignee: { name: "Prof. Fernando", avatar: "PF" },
-    isDelayed: false,
-    delayCount: 0,
-  },
-  {
-    id: "4",
-    title: "Research Grant Proposal Submission",
-    department: "BPT" as Department,
-    category: "Research",
-    priority: "critical",
-    status: "pending",
-    dueDate: "Dec 9, 2025",
-    deadlineDate: new Date("2025-12-09"),
-    assignee: { name: "Dr. Kumari", avatar: "DK" },
-    isDelayed: false,
-    delayCount: 0,
-  },
-  {
-    id: "5",
-    title: "Curriculum Review Meeting Prep",
-    department: "MTT" as Department,
-    category: "Academic",
-    priority: "medium",
-    status: "in-progress",
-    dueDate: "Dec 11, 2025",
-    deadlineDate: new Date("2025-12-11"),
-    assignee: { name: "Prof. Bandara", avatar: "PB" },
-    isDelayed: true,
-    delayCount: 1,
-  },
-  {
-    id: "6",
-    title: "Student Attendance Report - Nov 2024",
-    department: "FDT" as Department,
-    category: "Administrative",
-    priority: "low",
-    status: "completed",
-    dueDate: "Dec 5, 2025",
-    deadlineDate: new Date("2025-12-05"),
-    assignee: { name: "Ms. Wijesinghe", avatar: "MW" },
-    isDelayed: false,
-    delayCount: 0,
-  },
-  {
-    id: "7",
-    title: "Department Budget Review",
-    department: "IT" as Department,
-    category: "Administrative",
-    priority: "high",
-    status: "in-progress",
-    dueDate: "Dec 15, 2025",
-    deadlineDate: new Date("2025-12-15"),
-    assignee: { name: "Dr. Jayasinghe", avatar: "DJ" },
-    isDelayed: false,
-    delayCount: 0,
-  },
-  {
-    id: "8",
-    title: "Workshop Planning - AI in Education",
-    department: "IT" as Department,
-    category: "Event",
-    priority: "medium",
-    status: "pending",
-    dueDate: "Dec 20, 2025",
-    deadlineDate: new Date("2025-12-20"),
-    assignee: { name: "Dr. Perera", avatar: "DP" },
-    isDelayed: false,
-    delayCount: 0,
-  },
-]
-
 export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksViewProps) {
+  const [tasks, setTasks] = useState<any[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
   const [searchQuery, setSearchQuery] = useState("")
   const [departmentFilter, setDepartmentFilter] = useState("all")
   const [categoryFilter, setCategoryFilter] = useState("all")
@@ -172,10 +71,53 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
   const [delayReason, setDelayReason] = useState("")
   const [newDeadline, setNewDeadline] = useState("")
 
-  const uniqueAssignees = Array.from(new Set(allTasks.map((t) => t.assignee?.name).filter(Boolean)))
+  const fetchTasks = useCallback(async () => {
+    setIsLoading(true)
+    setError(null)
+    try {
+      const response = await fetch('/api/tasks')
+      if (!response.ok) throw new Error('Failed to fetch tasks')
+      const data = await response.json()
+      setTasks(data)
+    } catch (err) {
+      console.error('Error fetching tasks:', err)
+      setError(err instanceof Error ? err.message : 'An error occurred')
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
 
-  const filteredTasks = allTasks.filter((task) => {
-    const matchesSearch = task.title.toLowerCase().includes(searchQuery.toLowerCase())
+  useEffect(() => {
+    fetchTasks()
+  }, [fetchTasks])
+
+  // Transform backend tasks to TaskCardData
+  const taskCardData: TaskCardData[] = useMemo(() => {
+    return tasks.map(t => ({
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      department: t.department?.code as Department,
+      category: t.category?.name,
+      priority: t.priority,
+      dueDate: format(new Date(t.due_date), "MMM d, yyyy"),
+      deadlineDate: new Date(t.due_date),
+      assignee: t.assignees?.[0]?.user ? {
+        name: `${t.assignees[0].user.first_name} ${t.assignees[0].user.last_name}`,
+        avatar: t.assignees[0].user.first_name[0] + (t.assignees[0].user.last_name[0] || '')
+      } : undefined,
+      isDelayed: t.status === 'delayed' || (t.status !== 'completed' && isAfter(new Date(), new Date(t.due_date))),
+      status: t.status,
+    }))
+  }, [tasks])
+
+  const uniqueAssignees = useMemo(() =>
+    Array.from(new Set(taskCardData.map((t) => t.assignee?.name).filter(Boolean))),
+    [taskCardData])
+
+  const filteredTasks = taskCardData.filter((task) => {
+    const matchesSearch = task.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (task.description?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
     const matchesDepartment = departmentFilter === "all" || task.department === departmentFilter
     const matchesCategory = categoryFilter === "all" || task.category === categoryFilter
     const matchesAssignee = assigneeFilter === "all" || task.assignee?.name === assigneeFilter
@@ -183,10 +125,11 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
     let matchesStatus = true
     if (statusFilter !== "all") {
       const deadlineDate = task.deadlineDate instanceof Date ? task.deadlineDate : new Date(task.deadlineDate)
+      const isCompleted = task.status === "completed"
       const statusColor = getTaskStatusColor(
         deadlineDate,
-        task.isDelayed || task.status === "delayed",
-        task.status === "completed",
+        task.isDelayed || false,
+        isCompleted,
       )
       if (statusFilter === "delayed") matchesStatus = statusColor === "delayed"
       else if (statusFilter === "near") matchesStatus = statusColor === "near-deadline"
@@ -204,14 +147,14 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
       const aDeadline = a.deadlineDate instanceof Date ? a.deadlineDate : new Date(a.deadlineDate)
       const aStatusColor = getTaskStatusColor(
         aDeadline,
-        a.isDelayed || a.status === "delayed",
+        a.isDelayed || false,
         a.status === "completed",
       )
 
       const bDeadline = b.deadlineDate instanceof Date ? b.deadlineDate : new Date(b.deadlineDate)
       const bStatusColor = getTaskStatusColor(
         bDeadline,
-        b.isDelayed || b.status === "delayed",
+        b.isDelayed || false,
         b.status === "completed",
       )
 
@@ -257,11 +200,10 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
     const deadlineDate = task.deadlineDate instanceof Date ? task.deadlineDate : new Date(task.deadlineDate)
     const statusColor = getTaskStatusColor(
       deadlineDate,
-      task.isDelayed || task.status === "delayed",
+      task.isDelayed || false,
       task.status === "completed",
     )
 
-    // Use semantic colors for better visibility
     switch (statusColor) {
       case "delayed":
         return "bg-destructive/5 border-l-destructive hover:bg-destructive/10"
@@ -274,6 +216,32 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
       default:
         return "bg-card border-l-border hover:bg-muted/30"
     }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center p-24 space-y-4">
+        <Loader2 className="w-12 h-12 animate-spin text-primary" />
+        <p className="text-muted-foreground animate-pulse">Fetching university tasks...</p>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="p-8">
+        <Card className="border-destructive/20 bg-destructive/5">
+          <CardContent className="p-6 flex flex-col items-center text-center space-y-4">
+            <AlertCircle className="w-12 h-12 text-destructive" />
+            <div>
+              <h3 className="text-lg font-bold text-destructive">Error Loading Tasks</h3>
+              <p className="text-muted-foreground">{error}</p>
+            </div>
+            <Button variant="outline" onClick={fetchTasks}>Try Again</Button>
+          </CardContent>
+        </Card>
+      </div>
+    )
   }
 
   const UnifiedTaskTable = () => (
@@ -302,7 +270,7 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
             const deadlineDate = task.deadlineDate instanceof Date ? task.deadlineDate : new Date(task.deadlineDate)
             const statusColor = getTaskStatusColor(
               deadlineDate,
-              task.isDelayed || task.status === "delayed",
+              task.isDelayed || false,
               task.status === "completed",
             )
 
@@ -429,7 +397,7 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
           <h1 className="text-3xl font-bold text-foreground font-display">Task Management</h1>
           <p className="text-muted-foreground mt-1">Manage and track all university tasks efficiently</p>
         </div>
-        {currentUserRole === "admin" && (
+        {(currentUserRole === "admin" || currentUserRole === "super_admin") && (
           <Button className="gap-2 shadow-sm" onClick={() => setIsCreateModalOpen(true)}>
             <Plus className="w-4 h-4" />
             New Task
@@ -514,7 +482,7 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
                 <SelectContent>
                   <SelectItem value="all">All Assignees</SelectItem>
                   {uniqueAssignees.map((name) => (
-                    <SelectItem key={name} value={name as string}>
+                    <SelectItem key={name as string} value={name as string}>
                       {name}
                     </SelectItem>
                   ))}
@@ -602,3 +570,4 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
     </div>
   )
 }
+
