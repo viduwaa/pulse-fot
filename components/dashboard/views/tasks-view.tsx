@@ -1,220 +1,163 @@
 "use client"
 
-import { useState, useMemo, useEffect, useCallback } from "react"
+import { useState, useMemo } from "react"
 import {
   Search,
   Filter,
   Calendar,
-  Clock,
-  ArrowUpDown,
-  MoreHorizontal,
   Plus,
   Building2,
   Tag,
-  User,
   AlertCircle,
   CheckCircle2,
   Circle,
   Timer,
   Loader2,
+  ListTodo,
+  MoreHorizontal,
+  Users,
+  ClipboardList,
+  Clock,
 } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Textarea } from "@/components/ui/textarea"
-import { Label } from "@/components/ui/label"
+import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { CreateTaskModal } from "@/components/dashboard/shared/create-task-modal"
-import { TaskStatusLegend, type TaskCardData } from "@/components/dashboard/shared/task-card"
 import { type UserRole, type Department } from "@/lib/access"
 import { getDepartmentInfo } from "@/lib/types/department"
 import { getTaskStatusColor } from "@/lib/types/task"
-import { Separator } from "@/components/ui/separator"
 import { format, isAfter } from "date-fns"
+import { useTasks } from "@/lib/hooks/api"
+import { useQueryClient } from "@tanstack/react-query"
 
 interface TasksViewProps {
   onTaskSelect: (taskId: string) => void
   currentUserRole?: UserRole
 }
 
-export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksViewProps) {
-  const [tasks, setTasks] = useState<any[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+interface TaskData {
+  id: string
+  title: string
+  description?: string
+  status: string
+  priority: string
+  due_date: string
+  department?: { id: string; code: string; name: string }
+  category?: { id: string; name: string; color?: string }
+  created_by_user?: { id: string; first_name: string; last_name: string; avatar_url?: string }
+  assignees?: Array<{
+    id: string
+    user: { id: string; first_name: string; last_name: string; avatar_url?: string }
+  }>
+  subtasks?: Array<{ id: string; is_completed: boolean }>
+}
 
+export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksViewProps) {
+  const { data: tasks = [], isLoading, error: tasksError } = useTasks()
+  const queryClient = useQueryClient()
+  const error = tasksError ? (tasksError instanceof Error ? tasksError.message : 'An error occurred') : null
+
+  const [activeTab, setActiveTab] = useState<"ongoing" | "completed">("ongoing")
   const [searchQuery, setSearchQuery] = useState("")
   const [departmentFilter, setDepartmentFilter] = useState("all")
   const [categoryFilter, setCategoryFilter] = useState("all")
-  const [statusFilter, setStatusFilter] = useState("all")
-  const [assigneeFilter, setAssigneeFilter] = useState("all")
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
-  const [delayDialogOpen, setDelayDialogOpen] = useState(false)
-  const [selectedTaskForDelay, setSelectedTaskForDelay] = useState<TaskCardData | null>(null)
-  const [delayReason, setDelayReason] = useState("")
-  const [newDeadline, setNewDeadline] = useState("")
 
-  const fetchTasks = useCallback(async () => {
-    setIsLoading(true)
-    setError(null)
-    try {
-      const response = await fetch('/api/tasks')
-      if (!response.ok) throw new Error('Failed to fetch tasks')
-      const data = await response.json()
-      setTasks(data)
-    } catch (err) {
-      console.error('Error fetching tasks:', err)
-      setError(err instanceof Error ? err.message : 'An error occurred')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+  // Transform and filter tasks
+  const processedTasks = useMemo(() => {
+    return (tasks as TaskData[]).map(t => {
+      const subtaskCount = t.subtasks?.length || 0
+      const completedSubtasks = t.subtasks?.filter(s => s.is_completed).length || 0
+      const isDelayed = t.status === 'delayed' || (t.status !== 'completed' && isAfter(new Date(), new Date(t.due_date)))
 
-  useEffect(() => {
-    fetchTasks()
-  }, [fetchTasks])
-
-  // Transform backend tasks to TaskCardData
-  const taskCardData: TaskCardData[] = useMemo(() => {
-    return tasks.map(t => ({
-      id: t.id,
-      title: t.title,
-      description: t.description,
-      department: t.department?.code as Department,
-      category: t.category?.name,
-      priority: t.priority,
-      dueDate: format(new Date(t.due_date), "MMM d, yyyy"),
-      deadlineDate: new Date(t.due_date),
-      assignee: t.assignees?.[0]?.user ? {
-        name: `${t.assignees[0].user.first_name} ${t.assignees[0].user.last_name}`,
-        avatar: t.assignees[0].user.first_name[0] + (t.assignees[0].user.last_name[0] || '')
-      } : undefined,
-      isDelayed: t.status === 'delayed' || (t.status !== 'completed' && isAfter(new Date(), new Date(t.due_date))),
-      status: t.status,
-    }))
+      return {
+        ...t,
+        subtaskCount,
+        completedSubtasks,
+        isDelayed,
+        deadlineDate: new Date(t.due_date),
+        formattedDeadline: format(new Date(t.due_date), "MMM d, yyyy"),
+      }
+    })
   }, [tasks])
 
-  const uniqueAssignees = useMemo(() =>
-    Array.from(new Set(taskCardData.map((t) => t.assignee?.name).filter(Boolean))),
-    [taskCardData])
+  // Calculate stats
+  const totalTasks = processedTasks.length
+  const ongoingCount = processedTasks.filter(t => t.status !== "completed").length
+  const completedCount = processedTasks.filter(t => t.status === "completed").length
+  const overdueCount = processedTasks.filter(t => t.isDelayed && t.status !== "completed").length
 
-  const filteredTasks = taskCardData.filter((task) => {
-    const matchesSearch = task.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (task.description?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
-    const matchesDepartment = departmentFilter === "all" || task.department === departmentFilter
-    const matchesCategory = categoryFilter === "all" || task.category === categoryFilter
-    const matchesAssignee = assigneeFilter === "all" || task.assignee?.name === assigneeFilter
+  // Filter by tab
+  const tabFilteredTasks = useMemo(() => {
+    return processedTasks.filter(task => {
+      if (activeTab === "completed") {
+        return task.status === "completed"
+      }
+      return task.status !== "completed"
+    })
+  }, [processedTasks, activeTab])
 
-    let matchesStatus = true
-    if (statusFilter !== "all") {
-      const deadlineDate = task.deadlineDate instanceof Date ? task.deadlineDate : new Date(task.deadlineDate)
-      const isCompleted = task.status === "completed"
-      const statusColor = getTaskStatusColor(
-        deadlineDate,
-        task.isDelayed || false,
-        isCompleted,
-      )
-      if (statusFilter === "delayed") matchesStatus = statusColor === "delayed"
-      else if (statusFilter === "near") matchesStatus = statusColor === "near-deadline"
-      else if (statusFilter === "ongoing") matchesStatus = statusColor === "ongoing"
-      else if (statusFilter === "completed") matchesStatus = statusColor === "completed"
-    }
+  // Apply search and filters
+  const filteredTasks = useMemo(() => {
+    return tabFilteredTasks.filter(task => {
+      const matchesSearch = task.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (task.description?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
+      const matchesDepartment = departmentFilter === "all" || task.department?.code === departmentFilter
+      const matchesCategory = categoryFilter === "all" || task.category?.name === categoryFilter
+      return matchesSearch && matchesDepartment && matchesCategory
+    })
+  }, [tabFilteredTasks, searchQuery, departmentFilter, categoryFilter])
 
-    return matchesSearch && matchesDepartment && matchesCategory && matchesStatus && matchesAssignee
-  })
-
+  // Sort tasks: delayed first, then by deadline
   const sortedTasks = useMemo(() => {
     return [...filteredTasks].sort((a, b) => {
-      const statusOrder = { delayed: 0, "near-deadline": 1, ongoing: 2, completed: 3 }
-
-      const aDeadline = a.deadlineDate instanceof Date ? a.deadlineDate : new Date(a.deadlineDate)
-      const aStatusColor = getTaskStatusColor(
-        aDeadline,
-        a.isDelayed || false,
-        a.status === "completed",
-      )
-
-      const bDeadline = b.deadlineDate instanceof Date ? b.deadlineDate : new Date(b.deadlineDate)
-      const bStatusColor = getTaskStatusColor(
-        bDeadline,
-        b.isDelayed || false,
-        b.status === "completed",
-      )
-
-      return (
-        (statusOrder[aStatusColor as keyof typeof statusOrder] || 0) -
-        (statusOrder[bStatusColor as keyof typeof statusOrder] || 0)
-      )
+      if (a.isDelayed && !b.isDelayed) return -1
+      if (!a.isDelayed && b.isDelayed) return 1
+      return a.deadlineDate.getTime() - b.deadlineDate.getTime()
     })
   }, [filteredTasks])
 
-  const handleRequestDelay = (task: TaskCardData) => {
-    setSelectedTaskForDelay(task)
-    setDelayDialogOpen(true)
-  }
-
-  const handleSubmitDelay = () => {
-    console.log("Delay requested:", {
-      taskId: selectedTaskForDelay?.id,
-      reason: delayReason,
-      newDeadline,
-    })
-    setDelayDialogOpen(false)
-    setDelayReason("")
-    setNewDeadline("")
-    setSelectedTaskForDelay(null)
-  }
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case "high":
-      case "critical":
-        return "bg-destructive/10 text-destructive border-destructive/30"
-      case "medium":
-        return "bg-warning/10 text-warning border-warning/30"
-      case "low":
-        return "bg-accent/10 text-accent-foreground border-accent/30"
-      default:
-        return "bg-muted/10 text-muted-foreground border-muted/30"
-    }
-  }
-
-  const getRowStatusHighlight = (task: TaskCardData) => {
-    const deadlineDate = task.deadlineDate instanceof Date ? task.deadlineDate : new Date(task.deadlineDate)
+  const getStatusIcon = (task: typeof sortedTasks[0]) => {
     const statusColor = getTaskStatusColor(
-      deadlineDate,
-      task.isDelayed || false,
-      task.status === "completed",
+      task.deadlineDate,
+      task.isDelayed,
+      task.status === "completed"
     )
 
     switch (statusColor) {
-      case "delayed":
-        return "bg-destructive/5 border-l-destructive hover:bg-destructive/10"
-      case "near-deadline":
-        return "bg-warning/5 border-l-warning hover:bg-warning/10"
-      case "ongoing":
-        return "bg-primary/5 border-l-primary hover:bg-primary/10"
-      case "completed":
-        return "bg-success/5 border-l-success hover:bg-success/10"
-      default:
-        return "bg-card border-l-border hover:bg-muted/30"
+      case "delayed": return <AlertCircle className="w-4 h-4 text-destructive" />
+      case "near-deadline": return <Timer className="w-4 h-4 text-warning" />
+      case "ongoing": return <Circle className="w-4 h-4 text-primary" />
+      case "completed": return <CheckCircle2 className="w-4 h-4 text-success" />
+      default: return <Circle className="w-4 h-4 text-muted-foreground" />
+    }
+  }
+
+  const getRowStyle = (task: typeof sortedTasks[0]) => {
+    const statusColor = getTaskStatusColor(
+      task.deadlineDate,
+      task.isDelayed,
+      task.status === "completed"
+    )
+
+    switch (statusColor) {
+      case "delayed": return "border-l-destructive bg-destructive/5 hover:bg-destructive/10"
+      case "near-deadline": return "border-l-warning bg-warning/5 hover:bg-warning/10"
+      case "ongoing": return "border-l-primary bg-primary/5 hover:bg-primary/10"
+      case "completed": return "border-l-success bg-success/5 hover:bg-success/10"
+      default: return "border-l-muted hover:bg-muted/50"
     }
   }
 
@@ -222,7 +165,7 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
     return (
       <div className="flex flex-col items-center justify-center p-24 space-y-4">
         <Loader2 className="w-12 h-12 animate-spin text-primary" />
-        <p className="text-muted-foreground animate-pulse">Fetching university tasks...</p>
+        <p className="text-muted-foreground animate-pulse">Loading tasks...</p>
       </div>
     )
   }
@@ -237,337 +180,347 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
               <h3 className="text-lg font-bold text-destructive">Error Loading Tasks</h3>
               <p className="text-muted-foreground">{error}</p>
             </div>
-            <Button variant="outline" onClick={fetchTasks}>Try Again</Button>
+            <Button variant="outline" onClick={() => queryClient.invalidateQueries({ queryKey: ['tasks'] })}>
+              Try Again
+            </Button>
           </CardContent>
         </Card>
       </div>
     )
   }
 
-  const UnifiedTaskTable = () => (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full">
-        <thead className="bg-muted/50 sticky top-0 z-10">
-          <tr className="border-b border-border">
-            <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground w-12">
-              <span className="sr-only">Status</span>
-            </th>
-            <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">
-              <Button variant="ghost" size="sm" className="h-auto p-0 font-medium hover:text-foreground">
-                Task <ArrowUpDown className="ml-1 h-3 w-3" />
-              </Button>
-            </th>
-            <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Assignee</th>
-            <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Department</th>
-            <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Category</th>
-            <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Priority</th>
-            <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Deadline</th>
-            <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">Actions</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border/50">
-          {sortedTasks.map((task) => {
-            const deadlineDate = task.deadlineDate instanceof Date ? task.deadlineDate : new Date(task.deadlineDate)
-            const statusColor = getTaskStatusColor(
-              deadlineDate,
-              task.isDelayed || false,
-              task.status === "completed",
-            )
+  return (
+    <div className="h-full flex flex-col">
+      {/* Header */}
+      <div className="shrink-0 p-6 border-b border-border bg-background">
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h1 className="text-2xl font-bold">Task Management</h1>
+            <p className="text-muted-foreground text-sm">
+              Manage and track all tasks efficiently
+            </p>
+          </div>
+          {(currentUserRole === "admin" || currentUserRole === "super_admin") && (
+            <Button onClick={() => setIsCreateModalOpen(true)} className="gap-2">
+              <Plus className="w-4 h-4" />
+              New Task
+            </Button>
+          )}
+        </div>
 
-            return (
-              <tr
+        {/* Stats Tiles */}
+        <div className="grid grid-cols-4 gap-4 mb-5 stagger-grid">
+          <Card className="border-border/50">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <ClipboardList className="w-5 h-5 text-primary" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{totalTasks}</p>
+                <p className="text-xs text-muted-foreground">Total Tasks</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="border-border/50">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-blue-500/10">
+                <ListTodo className="w-5 h-5 text-blue-500" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{ongoingCount}</p>
+                <p className="text-xs text-muted-foreground">Ongoing</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="border-border/50">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-destructive/10">
+                <Clock className="w-5 h-5 text-destructive" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{overdueCount}</p>
+                <p className="text-xs text-muted-foreground">Overdue</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="border-border/50">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-success/10">
+                <CheckCircle2 className="w-5 h-5 text-success" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{completedCount}</p>
+                <p className="text-xs text-muted-foreground">Completed</p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Status Legend */}
+        <div className="flex items-center gap-6 mb-4 text-xs">
+          <span className="text-muted-foreground font-medium">Status:</span>
+          <div className="flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 text-destructive" />
+            <span className="text-muted-foreground">Overdue</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Timer className="w-3.5 h-3.5 text-warning" />
+            <span className="text-muted-foreground">Due Soon</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Circle className="w-3.5 h-3.5 text-primary" />
+            <span className="text-muted-foreground">Ongoing</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 text-success" />
+            <span className="text-muted-foreground">Completed</span>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "ongoing" | "completed")}>
+          <TabsList className="grid w-full max-w-sm grid-cols-2">
+            <TabsTrigger value="ongoing" className="gap-2">
+              <ListTodo className="w-4 h-4" />
+              Ongoing
+              <Badge variant="secondary" className="ml-1 text-xs">{ongoingCount}</Badge>
+            </TabsTrigger>
+            <TabsTrigger value="completed" className="gap-2">
+              <CheckCircle2 className="w-4 h-4" />
+              Completed
+              <Badge variant="secondary" className="ml-1 text-xs">{completedCount}</Badge>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
+      {/* Filters */}
+      <div className="shrink-0 px-6 py-3 border-b border-border bg-muted/30">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="Search tasks..."
+              className="pl-10 h-9 bg-background"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Filter className="w-4 h-4 text-muted-foreground" />
+            <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
+              <SelectTrigger className="w-[130px] h-9 bg-background">
+                <Building2 className="w-3 h-3 mr-1" />
+                <SelectValue placeholder="Dept" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Depts</SelectItem>
+                <SelectItem value="IT">IT</SelectItem>
+                <SelectItem value="BPT">BPT</SelectItem>
+                <SelectItem value="MTT">MTT</SelectItem>
+                <SelectItem value="EET">EET</SelectItem>
+                <SelectItem value="FDT">FDT</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <SelectTrigger className="w-[130px] h-9 bg-background">
+                <Tag className="w-3 h-3 mr-1" />
+                <SelectValue placeholder="Category" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
+                <SelectItem value="Academic">Academic</SelectItem>
+                <SelectItem value="Administrative">Administrative</SelectItem>
+                <SelectItem value="Research">Research</SelectItem>
+                <SelectItem value="Event">Event</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Badge variant="outline" className="text-xs ml-auto">
+            {sortedTasks.length} tasks
+          </Badge>
+        </div>
+      </div>
+
+      {/* Task List - Table Header */}
+      <div className="shrink-0 px-6 py-2 border-b border-border bg-muted/20">
+        <div className="grid grid-cols-12 gap-4 text-xs font-medium text-muted-foreground">
+          <div className="col-span-1"></div>
+          <div className="col-span-4">Task</div>
+          <div className="col-span-1">Dept</div>
+          <div className="col-span-2">Deadline</div>
+          <div className="col-span-1">Subtasks</div>
+          <div className="col-span-1">Creator</div>
+          <div className="col-span-1">Assignees</div>
+          <div className="col-span-1"></div>
+        </div>
+      </div>
+
+      {/* Task List - Rows */}
+      <div className="flex-1 overflow-auto">
+        {sortedTasks.length > 0 ? (
+          <div key={activeTab} className="divide-y divide-border/50 stagger-rows">
+            {sortedTasks.map((task) => (
+              <div
                 key={task.id}
-                className={cn("cursor-pointer transition-all border-l-4", getRowStatusHighlight(task))}
                 onClick={() => onTaskSelect(task.id)}
+                className={cn(
+                  "group grid grid-cols-12 gap-4 px-6 py-3.5 border-l-4 cursor-pointer items-center",
+                  "transition-all duration-150 hover:translate-x-1",
+                  getRowStyle(task)
+                )}
               >
-                {/* Status Indicator Column */}
-                <td className="py-4 px-4">
-                  <div className="flex items-center justify-center">
-                    {statusColor === "delayed" && <AlertCircle className="w-5 h-5 text-destructive" />}
-                    {statusColor === "near-deadline" && <Timer className="w-5 h-5 text-warning" />}
-                    {statusColor === "ongoing" && <Circle className="w-5 h-5 text-primary" />}
-                    {statusColor === "completed" && <CheckCircle2 className="w-5 h-5 text-success" />}
-                  </div>
-                </td>
+                {/* Status Icon */}
+                <div className="col-span-1 flex justify-center">
+                  {getStatusIcon(task)}
+                </div>
 
-                {/* Task Title */}
-                <td className="py-4 px-4">
-                  <div className="flex flex-col gap-1 min-w-0">
-                    <span className="font-medium text-foreground leading-tight">{task.title}</span>
-                    {task.isDelayed && task.delayCount && task.delayCount > 0 && (
-                      <span className="text-xs text-destructive flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        Delayed {task.delayCount} time{task.delayCount > 1 ? "s" : ""}
-                      </span>
+                {/* Task Title + Progress */}
+                <div className="col-span-4 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-sm truncate">{task.title}</span>
+                    {task.isDelayed && (
+                      <Badge variant="destructive" className="text-[10px] px-1.5 py-0 shrink-0">
+                        Overdue
+                      </Badge>
                     )}
                   </div>
-                </td>
-
-                {/* Assignee */}
-                <td className="py-4 px-4">
-                  {task.assignee && (
-                    <div className="flex items-center gap-2">
-                      <Avatar className="w-8 h-8">
-                        <AvatarFallback className="text-xs bg-accent text-accent-foreground font-medium border border-border">
-                          {task.assignee.avatar}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="text-sm font-medium">{task.assignee.name}</span>
+                  {task.subtaskCount > 0 && (
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <Progress
+                        value={(task.completedSubtasks / task.subtaskCount) * 100}
+                        className="h-1.5 w-20"
+                      />
+                      <span className="text-[10px] text-muted-foreground">
+                        {Math.round((task.completedSubtasks / task.subtaskCount) * 100)}%
+                      </span>
                     </div>
                   )}
-                </td>
+                </div>
 
                 {/* Department */}
-                <td className="py-4 px-4">
-                  {task.department && (
-                    <Badge
-                      variant="outline"
-                      className="font-normal text-xs"
-                      style={{
-                        borderLeftWidth: "3px",
-                        borderLeftColor: getDepartmentInfo(task.department)?.color || "#6b7280",
-                      }}
-                    >
-                      {getDepartmentInfo(task.department)?.name || task.department}
-                    </Badge>
-                  )}
-                </td>
-
-                {/* Category */}
-                <td className="py-4 px-4">
-                  <Badge variant="outline" className="font-normal text-xs">
-                    {task.category}
+                <div className="col-span-1">
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-normal"
+                    style={{
+                      borderLeftWidth: "3px",
+                      borderLeftColor: getDepartmentInfo(task.department?.code as Department)?.color || "#6b7280"
+                    }}
+                  >
+                    {task.department?.code || "—"}
                   </Badge>
-                </td>
-
-                {/* Priority */}
-                <td className="py-4 px-4">
-                  <Badge className={`text-xs ${getPriorityColor(task.priority)}`}>{task.priority}</Badge>
-                </td>
+                </div>
 
                 {/* Deadline */}
-                <td className="py-4 px-4">
+                <div className="col-span-2">
                   <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <Calendar className="w-4 h-4" />
-                    {task.dueDate}
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>{task.formattedDeadline}</span>
                   </div>
-                </td>
+                </div>
+
+                {/* Subtasks Count */}
+                <div className="col-span-1">
+                  <span className="text-sm text-muted-foreground">
+                    {task.completedSubtasks}/{task.subtaskCount}
+                  </span>
+                </div>
+
+                {/* Creator */}
+                <div className="col-span-1 flex justify-center">
+                  {task.created_by_user && (
+                    <Avatar className="w-7 h-7 border border-border" title={task.created_by_user.first_name}>
+                      {task.created_by_user.avatar_url && (
+                        <AvatarImage src={task.created_by_user.avatar_url} />
+                      )}
+                      <AvatarFallback className="text-[10px] bg-primary/10 text-primary">
+                        {task.created_by_user.first_name[0]}{task.created_by_user.last_name?.[0] || ""}
+                      </AvatarFallback>
+                    </Avatar>
+                  )}
+                </div>
+
+                {/* Assignees */}
+                <div className="col-span-1 flex justify-center">
+                  {task.assignees && task.assignees.length > 0 ? (
+                    <div className="flex -space-x-2">
+                      {task.assignees.slice(0, 3).map((a) => (
+                        <Avatar
+                          key={a.id}
+                          className="w-7 h-7 border-2 border-background"
+                          title={`${a.user.first_name} ${a.user.last_name}`}
+                        >
+                          {a.user.avatar_url && (
+                            <AvatarImage src={a.user.avatar_url} />
+                          )}
+                          <AvatarFallback className="text-[10px] bg-accent">
+                            {a.user.first_name[0]}{a.user.last_name?.[0] || ""}
+                          </AvatarFallback>
+                        </Avatar>
+                      ))}
+                      {task.assignees.length > 3 && (
+                        <div className="w-7 h-7 rounded-full bg-muted border-2 border-background flex items-center justify-center">
+                          <span className="text-[10px] text-muted-foreground">
+                            +{task.assignees.length - 3}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="w-7 h-7 rounded-full bg-muted/50 flex items-center justify-center">
+                      <Users className="w-3.5 h-3.5 text-muted-foreground" />
+                    </div>
+                  )}
+                </div>
 
                 {/* Actions */}
-                <td className="py-4 px-4 text-right">
+                <div className="col-span-1 flex justify-end">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
                         <MoreHorizontal className="w-4 h-4" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onTaskSelect(task.id)}>View Details</DropdownMenuItem>
-                      <DropdownMenuItem>Edit Task</DropdownMenuItem>
-                      <DropdownMenuItem>Send Reminder</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleRequestDelay(task)
-                        }}
-                        className="text-warning"
-                      >
-                        <Clock className="w-4 h-4 mr-2" />
-                        Request Delay
+                      <DropdownMenuItem onClick={() => onTaskSelect(task.id)}>
+                        View Details
                       </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem className="text-destructive">Delete Task</DropdownMenuItem>
+                      <DropdownMenuItem>Edit Task</DropdownMenuItem>
+                      <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
-  )
-
-  return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground font-display">Task Management</h1>
-          <p className="text-muted-foreground mt-1">Manage and track all university tasks efficiently</p>
-        </div>
-        {(currentUserRole === "admin" || currentUserRole === "super_admin") && (
-          <Button className="gap-2 shadow-sm" onClick={() => setIsCreateModalOpen(true)}>
-            <Plus className="w-4 h-4" />
-            New Task
-          </Button>
-        )}
-      </div>
-
-      {/* Status Legend */}
-      <TaskStatusLegend />
-
-      {/* Filters */}
-      <Card className="border shadow-sm">
-        <CardContent className="p-5">
-          <div className="space-y-4">
-            {/* Search Bar */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                placeholder="Search tasks by title, assignee, or description..."
-                className="pl-10 h-11 bg-background"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-
-            <Separator />
-
-            {/* Filter Controls */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-medium text-muted-foreground flex items-center gap-1.5">
-                <Filter className="w-4 h-4" />
-                Filters:
-              </span>
-
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[140px] bg-background">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="delayed">Delayed</SelectItem>
-                  <SelectItem value="near">Near Deadline</SelectItem>
-                  <SelectItem value="ongoing">Ongoing</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
-                <SelectTrigger className="w-[150px] bg-background">
-                  <Building2 className="w-4 h-4 mr-2" />
-                  <SelectValue placeholder="Department" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Departments</SelectItem>
-                  <SelectItem value="IT">IT</SelectItem>
-                  <SelectItem value="BPT">BPT</SelectItem>
-                  <SelectItem value="MTT">MTT</SelectItem>
-                  <SelectItem value="EET">EET</SelectItem>
-                  <SelectItem value="FDT">FDT</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger className="w-[150px] bg-background">
-                  <Tag className="w-4 h-4 mr-2" />
-                  <SelectValue placeholder="Category" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Categories</SelectItem>
-                  <SelectItem value="Academic">Academic</SelectItem>
-                  <SelectItem value="Administrative">Administrative</SelectItem>
-                  <SelectItem value="Research">Research</SelectItem>
-                  <SelectItem value="Event">Event</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-                <SelectTrigger className="w-[160px] bg-background">
-                  <User className="w-4 h-4 mr-2" />
-                  <SelectValue placeholder="Assignee" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Assignees</SelectItem>
-                  {uniqueAssignees.map((name) => (
-                    <SelectItem key={name as string} value={name as string}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="border shadow-sm">
-        <CardHeader className="pb-4 border-b bg-muted/30">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-lg font-semibold flex items-center gap-2">All Tasks</CardTitle>
-            <Badge variant="secondary" className="text-sm px-3 py-1">
-              {sortedTasks.length} tasks
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          {sortedTasks.length > 0 ? (
-            <UnifiedTaskTable />
-          ) : (
-            <div className="p-12 text-center">
-              <div className="flex flex-col items-center gap-3">
-                <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
-                  <Search className="w-8 h-8 text-muted-foreground" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold mb-1">No tasks found</h3>
-                  <p className="text-sm text-muted-foreground">Try adjusting your filters or search query</p>
                 </div>
               </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-20 text-center animate-fade-in">
+            <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
+              <Search className="w-8 h-8 text-muted-foreground" />
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <h3 className="text-lg font-semibold mb-1">No tasks found</h3>
+            <p className="text-sm text-muted-foreground">
+              {activeTab === "completed"
+                ? "No completed tasks yet"
+                : "Try adjusting your filters"}
+            </p>
+          </div>
+        )}
+      </div>
 
       {/* Create Task Modal */}
       <CreateTaskModal
         open={isCreateModalOpen}
         onOpenChange={setIsCreateModalOpen}
       />
-
-      {/* Delay Request Dialog */}
-      <Dialog open={delayDialogOpen} onOpenChange={setDelayDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Request Deadline Extension</DialogTitle>
-            <DialogDescription>
-              Submit a request to extend the deadline for "{selectedTaskForDelay?.title}"
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="reason">Reason for Extension</Label>
-              <Textarea
-                id="reason"
-                placeholder="Please provide a reason for the deadline extension..."
-                value={delayReason}
-                onChange={(e) => setDelayReason(e.target.value)}
-                className="min-h-[100px]"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="newDeadline">Proposed New Deadline</Label>
-              <Input
-                id="newDeadline"
-                type="date"
-                value={newDeadline}
-                onChange={(e) => setNewDeadline(e.target.value)}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDelayDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSubmitDelay} disabled={!delayReason || !newDeadline}>
-              Submit Request
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
-

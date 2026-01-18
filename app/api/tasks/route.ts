@@ -124,9 +124,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     
     // Validate required fields
-    if (!body.title || !body.due_date || !body.department_id) {
+    if (!body.title || !body.due_date || !body.department_id || !body.category_id) {
       return NextResponse.json(
-        { error: 'Missing required fields: title, due_date, department_id' },
+        { error: 'Missing required fields: title, due_date, department_id, category_id' },
         { status: 400 }
       )
     }
@@ -152,18 +152,17 @@ export async function POST(request: NextRequest) {
         description: body.description,
         priority: body.priority || 'medium',
         status: body.status || 'pending',
-        category_id: body.category_id,
-        department_id: body.department_id,
+        category_id: body.category_id || null,
+        department_id: body.department_id || null,
         due_date: body.due_date,
         start_date: body.start_date || new Date().toISOString(),
         original_due_date: body.due_date,
         // Academic context
-        academic_year_id: body.academic_year_id,
-        semester_id: body.semester_id,
-        batch_id: body.batch_id,
-        subject_id: body.subject_id,
+        academic_year_id: body.academic_year_id || null,
+        semester_number: body.semester_id ? parseInt(body.semester_id) : null,
+        subject_id: body.subject_id || null,
         // Metadata
-        estimated_hours: body.estimated_hours,
+        estimated_hours: body.estimated_hours || null,
         labels: body.labels || [],
         created_by: user.id,
       })

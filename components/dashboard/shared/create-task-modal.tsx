@@ -36,6 +36,16 @@ import { cn } from "@/lib/utils"
 import { format } from "date-fns"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/lib/auth/auth-context"
+import {
+    useAcademicYears,
+    useDepartments,
+    useCategories,
+    useActiveUsers,
+    useCreateTask,
+    CategoryTemplate,
+    TaskCategoryData as ApiCategory
+} from "@/lib/hooks/api"
+import { AcademicContextSelector } from "./academic-context-selector"
 
 // Types for API responses
 interface ApiDepartment {
@@ -46,27 +56,6 @@ interface ApiDepartment {
     color: string | null
 }
 
-interface ApiCategory {
-    id: string
-    name: string
-    code: string
-    color: string | null
-    icon: string | null
-    requires_academic_context: boolean
-    templates: ApiTemplate[]
-}
-
-interface ApiTemplate {
-    id: string
-    name: string
-    subtasks: ApiTemplateSubtask[]
-}
-
-interface ApiTemplateSubtask {
-    id: string
-    title: string
-    due_offset_days: number | null
-}
 
 interface ApiUser {
     id: string
@@ -109,13 +98,17 @@ export function CreateTaskModal({
     const { toast } = useToast()
     const { profile } = useAuth()
     const [currentStep, setCurrentStep] = useState<WizardStep>("details")
-    const [isSubmitting, setIsSubmitting] = useState(false)
 
-    // API Data
-    const [departments, setDepartments] = useState<ApiDepartment[]>([])
-    const [categories, setCategories] = useState<ApiCategory[]>([])
-    const [users, setUsers] = useState<ApiUser[]>([])
-    const [isLoadingData, setIsLoadingData] = useState(true)
+    // TanStack Query Data
+    const { data: departments = [], isLoading: isLoadingDepts } = useDepartments()
+    const { data: categories = [], isLoading: isLoadingCats } = useCategories()
+    const { data: users = [], isLoading: isLoadingUsers } = useActiveUsers()
+    const { data: academicYears = [], isLoading: isLoadingYears } = useAcademicYears()
+
+    // Mutation
+    const { mutateAsync: createTask, isPending: isCreatingTask } = useCreateTask()
+
+    const isLoadingData = isLoadingDepts || isLoadingCats || isLoadingUsers || isLoadingYears
 
     // Task details
     const [taskName, setTaskName] = useState("")
@@ -125,12 +118,18 @@ export function CreateTaskModal({
     const [priority, setPriority] = useState("")
     const [selectedDepartmentId, setSelectedDepartmentId] = useState("")
 
-    // Academic context
+    // Academic context state
+    const [academicYearId, setAcademicYearId] = useState("")
+    const [semesterId, setSemesterId] = useState("")
+    const [subjectId, setSubjectId] = useState("")
     const [includeAcademicContext, setIncludeAcademicContext] = useState(false)
 
     // Subtasks
     const [subtasks, setSubtasks] = useState<SubtaskInput[]>([])
     const [newSubtaskTitle, setNewSubtaskTitle] = useState("")
+
+    // Validation state
+    const [showErrors, setShowErrors] = useState(false)
 
     // Permissions
     const isSuperAdmin = profile?.role === "super_admin"
@@ -145,68 +144,12 @@ export function CreateTaskModal({
         ? users.filter((u) => u.department_id === selectedDepartmentId)
         : users
 
-    // Fetch data when modal opens
-    useEffect(() => {
-        if (open) {
-            fetchData()
-        }
-    }, [open])
-
     // Set department for non-super-admins
     useEffect(() => {
         if (!canSelectDepartment && profile?.departmentId) {
             setSelectedDepartmentId(profile.departmentId)
         }
     }, [canSelectDepartment, profile?.departmentId])
-
-    const fetchData = async () => {
-        setIsLoadingData(true)
-        try {
-            const [deptRes, catRes, userRes] = await Promise.all([
-                fetch('/api/departments'),
-                fetch('/api/categories'),
-                fetch('/api/users'),
-            ])
-
-            if (deptRes.ok) {
-                const deptData = await deptRes.json()
-                setDepartments(deptData)
-            }
-
-            if (catRes.ok) {
-                const catData = await catRes.json()
-                setCategories(catData)
-            }
-
-            if (userRes.ok) {
-                const userData = await userRes.json()
-                setUsers(userData)
-            }
-        } catch (error) {
-            console.error('Failed to fetch data:', error)
-            toast({
-                title: "Error",
-                description: "Failed to load form data. Please try again.",
-                variant: "destructive",
-            })
-        } finally {
-            setIsLoadingData(false)
-        }
-    }
-
-    // Fetch users when department changes (for super admin)
-    const fetchUsersByDepartment = useCallback(async (departmentId: string) => {
-        if (!departmentId) return
-        try {
-            const res = await fetch(`/api/users?department_id=${departmentId}`)
-            if (res.ok) {
-                const data = await res.json()
-                setUsers(data)
-            }
-        } catch (error) {
-            console.error('Failed to fetch users:', error)
-        }
-    }, [])
 
     const validateStep = (step: WizardStep): { valid: boolean; errors: string[] } => {
         const errors: string[] = []
@@ -218,6 +161,11 @@ export function CreateTaskModal({
                 if (!deadline) errors.push("Deadline is required")
                 if (!priority) errors.push("Priority is required")
                 if (!selectedDepartmentId) errors.push("Department is required")
+
+                if (requiresAcademic || includeAcademicContext) {
+                    if (!academicYearId) errors.push("Academic year is required")
+                    if (!semesterId) errors.push("Semester is required")
+                }
                 break
             case "subtasks":
                 if (subtasks.length === 0) {
@@ -238,14 +186,16 @@ export function CreateTaskModal({
     const goToNextStep = () => {
         const validation = validateStep(currentStep)
         if (!validation.valid) {
+            setShowErrors(true)
             toast({
                 title: "Please complete required fields",
-                description: validation.errors[0],
+                description: `${validation.errors.length} field(s) need your attention`,
                 variant: "destructive",
             })
             return
         }
 
+        setShowErrors(false)
         const nextIndex = currentStepIndex + 1
         if (nextIndex < WIZARD_STEPS.length) {
             setCurrentStep(WIZARD_STEPS[nextIndex].id)
@@ -305,20 +255,21 @@ export function CreateTaskModal({
         setSubtasks((prev) => prev.map((s) => (s.id === subtaskId ? { ...s, dueDate } : s)))
     }
 
-    const handleLoadTemplate = (template: ApiTemplate) => {
+    const handleLoadTemplate = (template: CategoryTemplate) => {
         const now = Date.now()
-        const newSubtasks: SubtaskInput[] = template.subtasks.map((s, index) => ({
+        const subtasksToLoad = template.subtasks || []
+        const newSubtasks: SubtaskInput[] = subtasksToLoad.map((s: any, index: number) => ({
             id: `subtask-${now}-${index}`,
             title: s.title,
             assigneeId: "",
-            dueDate: s.due_offset_days !== null
+            dueDate: (s.due_offset_days !== null && s.due_offset_days !== undefined)
                 ? new Date(now + s.due_offset_days * 24 * 60 * 60 * 1000)
                 : undefined,
         }))
         setSubtasks(newSubtasks)
         toast({
             title: "Template Loaded",
-            description: `Loaded ${template.subtasks.length} subtasks. Please assign team members.`,
+            description: `Loaded ${subtasksToLoad.length} subtasks. Please assign team members.`,
         })
     }
 
@@ -337,36 +288,28 @@ export function CreateTaskModal({
             }
         }
 
-        setIsSubmitting(true)
-
         try {
             // Get unique assignees
             const uniqueAssignees = [...new Set(subtasks.map((s) => s.assigneeId))]
 
-            const response = await fetch('/api/tasks', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: taskName,
-                    description,
-                    priority,
-                    category_id: categoryId,
-                    department_id: selectedDepartmentId,
-                    due_date: deadline?.toISOString(),
-                    start_date: new Date().toISOString(),
-                    subtasks: subtasks.map((s) => ({
-                        title: s.title,
-                        assignee_id: s.assigneeId,
-                        due_date: s.dueDate?.toISOString(),
-                    })),
-                    assignees: uniqueAssignees,
-                }),
+            await createTask({
+                title: taskName,
+                description,
+                priority,
+                category_id: categoryId,
+                department_id: selectedDepartmentId,
+                due_date: deadline?.toISOString() || "",
+                start_date: new Date().toISOString(),
+                academic_year_id: ((requiresAcademic || includeAcademicContext) && academicYearId) ? academicYearId : undefined,
+                semester_id: ((requiresAcademic || includeAcademicContext) && semesterId) ? semesterId : undefined,
+                subject_id: ((requiresAcademic || includeAcademicContext) && subjectId) ? subjectId : undefined,
+                subtasks: subtasks.map((s) => ({
+                    title: s.title,
+                    assignee_id: s.assigneeId || undefined,
+                    due_date: s.dueDate?.toISOString(),
+                })),
+                assignees: uniqueAssignees.filter(id => !!id),
             })
-
-            if (!response.ok) {
-                const error = await response.json()
-                throw new Error(error.error || 'Failed to create task')
-            }
 
             toast({
                 title: "Task Created Successfully",
@@ -383,8 +326,6 @@ export function CreateTaskModal({
                 description: error instanceof Error ? error.message : 'Failed to create task',
                 variant: "destructive",
             })
-        } finally {
-            setIsSubmitting(false)
         }
     }
 
@@ -395,10 +336,14 @@ export function CreateTaskModal({
         setDeadline(undefined)
         setPriority("")
         setSelectedDepartmentId(canSelectDepartment ? "" : (profile?.departmentId || ""))
+        setAcademicYearId("")
+        setSemesterId("")
+        setSubjectId("")
         setIncludeAcademicContext(false)
         setSubtasks([])
         setNewSubtaskTitle("")
         setCurrentStep("details")
+        setShowErrors(false) // Reset validation state
     }
 
     const getStepStatus = (step: WizardStep): "complete" | "current" | "upcoming" | "error" => {
@@ -502,19 +447,27 @@ export function CreateTaskModal({
                         <div className="space-y-6">
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="col-span-2 space-y-2">
-                                    <Label htmlFor="taskName">Task Name *</Label>
+                                    <Label htmlFor="taskName" className={showErrors && !taskName.trim() ? "text-destructive" : ""}>
+                                        Task Name *
+                                    </Label>
                                     <Input
                                         id="taskName"
                                         placeholder="e.g., Mark IT3050 Final Exam Papers"
                                         value={taskName}
                                         onChange={(e) => setTaskName(e.target.value)}
+                                        className={showErrors && !taskName.trim() ? "border-destructive focus-visible:ring-destructive" : ""}
                                     />
+                                    {showErrors && !taskName.trim() && (
+                                        <p className="text-xs text-destructive flex items-center gap-1">
+                                            <AlertCircle className="w-3 h-3" /> Task name is required
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label>Category *</Label>
+                                    <Label className={showErrors && !categoryId ? "text-destructive" : ""}>Category *</Label>
                                     <Select value={categoryId} onValueChange={setCategoryId}>
-                                        <SelectTrigger>
+                                        <SelectTrigger className={showErrors && !categoryId ? "border-destructive focus:ring-destructive" : ""}>
                                             <SelectValue placeholder="Select category" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -533,24 +486,25 @@ export function CreateTaskModal({
                                             ))}
                                         </SelectContent>
                                     </Select>
+                                    {showErrors && !categoryId && (
+                                        <p className="text-xs text-destructive flex items-center gap-1">
+                                            <AlertCircle className="w-3 h-3" /> Category is required
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label>Department *</Label>
+                                    <Label className={showErrors && !selectedDepartmentId ? "text-destructive" : ""}>Department *</Label>
                                     <Select
                                         value={selectedDepartmentId}
                                         onValueChange={(val) => {
                                             setSelectedDepartmentId(val)
                                             // Reset subtask assignees when department changes
                                             setSubtasks((prev) => prev.map((s) => ({ ...s, assigneeId: "" })))
-                                            // Fetch users for the new department (super admin)
-                                            if (canSelectDepartment) {
-                                                fetchUsersByDepartment(val)
-                                            }
                                         }}
                                         disabled={!canSelectDepartment}
                                     >
-                                        <SelectTrigger>
+                                        <SelectTrigger className={showErrors && !selectedDepartmentId ? "border-destructive" : ""}>
                                             <SelectValue placeholder="Select department" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -561,12 +515,17 @@ export function CreateTaskModal({
                                             ))}
                                         </SelectContent>
                                     </Select>
+                                    {showErrors && !selectedDepartmentId && (
+                                        <p className="text-xs text-destructive flex items-center gap-1">
+                                            <AlertCircle className="w-3 h-3" /> Department is required
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label>Priority *</Label>
+                                    <Label className={showErrors && !priority ? "text-destructive" : ""}>Priority *</Label>
                                     <Select value={priority} onValueChange={setPriority}>
-                                        <SelectTrigger>
+                                        <SelectTrigger className={showErrors && !priority ? "border-destructive" : ""}>
                                             <SelectValue placeholder="Select priority" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -596,10 +555,15 @@ export function CreateTaskModal({
                                             </SelectItem>
                                         </SelectContent>
                                     </Select>
+                                    {showErrors && !priority && (
+                                        <p className="text-xs text-destructive flex items-center gap-1">
+                                            <AlertCircle className="w-3 h-3" /> Priority is required
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label>Deadline *</Label>
+                                    <Label className={showErrors && !deadline ? "text-destructive" : ""}>Deadline *</Label>
                                     <Popover>
                                         <PopoverTrigger asChild>
                                             <Button
@@ -607,6 +571,7 @@ export function CreateTaskModal({
                                                 className={cn(
                                                     "w-full justify-start text-left font-normal",
                                                     !deadline && "text-muted-foreground",
+                                                    showErrors && !deadline && "border-destructive",
                                                 )}
                                             >
                                                 <CalendarIcon className="mr-2 h-4 w-4" />
@@ -623,6 +588,11 @@ export function CreateTaskModal({
                                             />
                                         </PopoverContent>
                                     </Popover>
+                                    {showErrors && !deadline && (
+                                        <p className="text-xs text-destructive flex items-center gap-1">
+                                            <AlertCircle className="w-3 h-3" /> Deadline is required
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="col-span-2 space-y-2">
@@ -637,13 +607,27 @@ export function CreateTaskModal({
                                 </div>
                             </div>
 
+                            {/* Academic Context Selection */}
+                            {(requiresAcademic || includeAcademicContext) && (
+                                <AcademicContextSelector
+                                    academicYearId={academicYearId}
+                                    semesterId={semesterId}
+                                    subjectId={subjectId}
+                                    onAcademicYearChange={setAcademicYearId}
+                                    onSemesterChange={setSemesterId}
+                                    onSubjectChange={setSubjectId}
+                                    showSubject={true}
+                                    required={true}
+                                />
+                            )}
+
                             {/* Academic Context Toggle */}
                             {!requiresAcademic && (
                                 <div className="flex items-center justify-between p-4 rounded-lg border">
                                     <div>
                                         <Label>Include Academic Context</Label>
                                         <p className="text-xs text-muted-foreground mt-0.5">
-                                            Link this task to a specific batch, semester, or subject
+                                            Link this task to an academic year, semester, or subject
                                         </p>
                                     </div>
                                     <Switch checked={includeAcademicContext} onCheckedChange={setIncludeAcademicContext} />
@@ -660,14 +644,14 @@ export function CreateTaskModal({
                                 <div className="p-4 rounded-lg border bg-muted/30">
                                     <Label className="text-sm font-medium">Load from Template</Label>
                                     <div className="flex gap-2 mt-2 flex-wrap">
-                                        {selectedCategory.templates.map((template) => (
+                                        {selectedCategory.templates.map((template: CategoryTemplate) => (
                                             <Button
                                                 key={template.id}
                                                 variant="outline"
                                                 size="sm"
                                                 onClick={() => handleLoadTemplate(template)}
                                             >
-                                                {template.name} ({template.subtasks.length} subtasks)
+                                                {template.name} ({(template.subtasks || []).length} subtasks)
                                             </Button>
                                         ))}
                                     </div>
@@ -846,8 +830,8 @@ export function CreateTaskModal({
                                     <ChevronRight className="w-4 h-4 ml-1" />
                                 </Button>
                             ) : (
-                                <Button onClick={handleSubmit} disabled={isSubmitting}>
-                                    {isSubmitting ? (
+                                <Button onClick={handleSubmit} disabled={isCreatingTask}>
+                                    {isCreatingTask ? (
                                         <>
                                             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                                             Creating...
