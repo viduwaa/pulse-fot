@@ -8,19 +8,19 @@ import { ProjectLeaderDashboard } from "@/components/dashboard/views/project-lea
 import { TeamMemberDashboard } from "@/components/dashboard/views/team-member-dashboard"
 import { StaffAdminDashboard } from "@/components/dashboard/views/staff-admin-dashboard"
 import { TasksView } from "@/components/dashboard/views/tasks-view"
-import { UsersView } from "@/components/dashboard/views/users-view"
+import { UsersView } from "@/components/dashboard/views/users"
 import { CategoriesView } from "@/components/dashboard/views/categories-view"
-import { ReportsView } from "@/components/dashboard/views/reports-view"
+import { ReportsView } from "@/components/dashboard/views/reports"
 import { SettingsView } from "@/components/dashboard/views/settings-view"
-import { TaskDetailView } from "@/components/dashboard/views/task-detail-view"
-import { KanbanView } from "@/components/dashboard/views/kanban-view"
+import { TaskDetailView } from "@/components/dashboard/views/task-detail"
+import { KanbanView } from "@/components/dashboard/views/kanban"
 import { NotificationsCenter } from "@/components/dashboard/views/notifications-center"
-import { WorkloadView } from "@/components/dashboard/views/workload-view"
-import { ProfileView } from "@/components/dashboard/views/profile-view"
+import { ProfileView } from "@/components/dashboard/views/profile"
 import { useRoleStore } from "@/lib/store/use-role-store"
 import { ROLE_INFO } from "@/lib/access"
 import { Loader2 } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
+import { WorkloadView } from "@/components/dashboard/views/workload-view"
 
 export default function DashboardPage() {
   const { profile, isLoading, isAuthenticated, error } = useAuth()
@@ -185,16 +185,18 @@ export default function DashboardPage() {
       case "categories":
         return <CategoriesView />
       case "reports":
-        return <ReportsView />
+        return <ReportsView userRole={userRole} userDepartmentId={profile.departmentId} />
       case "settings":
         return <SettingsView currentUserRole={userRole} currentUserDepartment={userDepartment} />
       case "profile":
-        return <ProfileView currentUserRole={userRole} currentUserDepartment={userDepartment} />
+        return <ProfileView />
       case "task-detail":
         return (
           <TaskDetailView
             taskId={selectedTaskId}
             onBack={() => setNavigate(isAdmin ? "tasks" : "admin-dashboard")}
+            currentUserId={profile.id}
+            currentUserRole={userRole}
           />
         )
     }

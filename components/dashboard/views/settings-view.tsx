@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState, useCallback, useEffect } from "react"
+import { useState, useCallback, useEffect, useMemo } from "react"
 import {
   Building2,
   GraduationCap,
@@ -60,6 +60,17 @@ import { useToast } from "@/hooks/use-toast"
 import { Toaster } from "@/components/ui/toaster" // Added Toaster
 import type { UserRole, Department } from "@/lib/types"
 import { ROLE_INFO, DEPARTMENTS } from "@/lib/types" // DEPARTMENTS added
+import {
+  useAcademicYears,
+  useDepartments,
+  useSubjects,
+  useTemplates,
+  useActiveUsers,
+  useCreateTemplate,
+  useUpdateTemplate,
+  useDeleteTemplate,
+} from "@/lib/hooks/api"
+import { useQueryClient } from "@tanstack/react-query"
 
 // Faculty of Technology Departments
 const departmentsData = [
@@ -310,12 +321,20 @@ interface DepartmentData {
 export function SettingsView({ currentUserRole, currentUserDepartment }: SettingsViewProps) {
   const { toast } = useToast()
 
-  // API Data States
-  const [academicYearsData, setAcademicYearsData] = useState<AcademicYear[]>([])
-  const [departmentsDataState, setDepartmentsDataState] = useState<DepartmentData[]>([])
-  const [batchesData, setBatchesData] = useState<{ id: string; year: number; current_year: number; department_id: string; is_active: boolean }[]>([])
-  const [usersData, setUsersData] = useState<{ id: string; first_name: string; last_name: string; full_name: string; role: string; department_id: string }[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  // TanStack Query Hooks for API Data
+  const { data: academicYearsData = [], isLoading: isLoadingYears } = useAcademicYears()
+  const { data: departmentsDataState = [], isLoading: isLoadingDepts } = useDepartments()
+  const { data: subjectsApiData = [], isLoading: isLoadingSubjects } = useSubjects()
+  const { data: templatesApiData = [], isLoading: isLoadingTemplates } = useTemplates()
+  const { data: usersData = [], isLoading: isLoadingUsers } = useActiveUsers()
+
+  const isLoading = isLoadingYears || isLoadingDepts || isLoadingSubjects || isLoadingTemplates || isLoadingUsers
+  const queryClient = useQueryClient()
+
+  // Template Mutation Hooks
+  const createTemplateMutation = useCreateTemplate()
+  const updateTemplateMutation = useUpdateTemplate()
+  const deleteTemplateMutation = useDeleteTemplate()
 
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [searchTerm, setSearchTerm] = useState("")
@@ -334,7 +353,6 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null)
   const [deleteSubjectId, setDeleteSubjectId] = useState<string | null>(null)
 
-  const [templates, setTemplates] = useState<TaskTemplate[]>([])
   const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(false)
   const [editingTemplate, setEditingTemplate] = useState<TaskTemplate | null>(null)
   const [viewingTemplate, setViewingTemplate] = useState<TaskTemplate | null>(null)
@@ -370,7 +388,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     name: string
     department: Department
     year: string
-    semester_ids: string[]
+    semester: string
     credits: number
     type: "Compulsory" | "Optional"
     lecturerId: string
@@ -379,97 +397,55 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     code: "",
     name: "",
     department: currentUserDepartment,
-    year: "1",
-    semester_ids: [] as string[],
+    year: "",
+    semester: "",
     credits: 3,
     type: "Compulsory",
     lecturerId: "",
     lecturerName: "",
   })
 
-  // Fetch data from APIs on mount
+  // Transform subjects from API data when it changes
   useEffect(() => {
-    const fetchAllData = async () => {
-      setIsLoading(true)
-      try {
-        const [yearsRes, deptsRes, subjectsRes, templatesRes, batchesRes, usersRes] = await Promise.all([
-          fetch('/api/academic/years'),
-          fetch('/api/departments'),
-          fetch('/api/academic/subjects'),
-          fetch('/api/categories/templates'),
-          fetch('/api/academic/batches'),
-          fetch('/api/users?status=active'),
-        ])
-
-        if (yearsRes.ok) {
-          const years = await yearsRes.json()
-          setAcademicYearsData(years)
+    if (subjectsApiData.length > 0) {
+      const transformedSubjects: Subject[] = subjectsApiData.map((s: any) => {
+        const coordinator = s.lecturers?.find((l: any) => l.is_coordinator)?.user
+        return {
+          id: s.id,
+          code: s.code,
+          name: s.name,
+          department: s.department?.code || currentUserDepartment,
+          year: s.target_year?.toString() || "1",
+          credits: s.credits,
+          type: s.type === 'optional' ? 'Optional' : 'Compulsory',
+          lecturerId: coordinator?.id || "",
+          lecturerName: coordinator?.full_name || "",
+          isActive: s.is_active,
+          enrollmentCount: 0,
+          semesters: s.semesters || [],
+          _semesters: s.semesters || [],
+          _lecturers: s.lecturers || [],
         }
-        if (deptsRes.ok) {
-          const depts = await deptsRes.json()
-          setDepartmentsDataState(depts)
-        }
-        if (batchesRes.ok) {
-          const batchesList = await batchesRes.json()
-          setBatchesData(batchesList)
-        }
-        if (usersRes.ok) {
-          const usersList = await usersRes.json()
-          setUsersData(usersList)
-        }
-        if (subjectsRes.ok) {
-          const subjectsFromApi = await subjectsRes.json()
-          // Transform API data to match Subject interface with relations
-          const transformedSubjects: Subject[] = subjectsFromApi.map((s: any) => {
-            // Find coordinator from lecturers
-            const coordinator = s.lecturers?.find((l: any) => l.is_coordinator)?.user
-            return {
-              id: s.id,
-              code: s.code,
-              name: s.name,
-              department: s.department?.code || currentUserDepartment,
-              year: s.target_year?.toString() || "1",
-              credits: s.credits,
-              type: s.type === 'optional' ? 'Optional' : 'Compulsory',
-              lecturerId: coordinator?.id || "",
-              lecturerName: coordinator?.full_name || "",
-              isActive: s.is_active,
-              enrollmentCount: 0,
-              semesters: s.semesters || [],
-              // Store raw relations for editing
-              _semesters: s.semesters || [],
-              _batches: s.batches || [],
-              _lecturers: s.lecturers || [],
-            }
-          })
-          setSubjects(transformedSubjects)
-        }
-        if (templatesRes.ok) {
-          const templatesFromApi = await templatesRes.json()
-          const transformedTemplates: TaskTemplate[] = templatesFromApi.map((t: any) => ({
-            id: t.id,
-            name: t.name,
-            description: t.description || "",
-            category: t.category?.name || "Academic",
-            subtasks: (t.subtasks || []).map((st: any) => ({
-              title: st.title,
-              dueOffset: st.due_offset_days || 0,
-            })),
-            createdAt: t.created_at?.split('T')[0] || "",
-            createdBy: "System",
-          }))
-          setTemplates(transformedTemplates)
-        }
-      } catch (error) {
-        console.error('Error fetching settings data:', error)
-        toast({ title: "Error", description: "Failed to load settings data.", variant: "destructive" })
-      } finally {
-        setIsLoading(false)
-      }
+      })
+      setSubjects(transformedSubjects)
     }
+  }, [subjectsApiData, currentUserDepartment])
 
-    fetchAllData()
-  }, [currentUserDepartment, toast])
+  // Transform templates from API data when it changes
+  const templates = useMemo(() => {
+    return templatesApiData.map((t: any) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description || "",
+      category: t.category?.name || "Academic",
+      subtasks: (t.subtasks || []).map((st: any) => ({
+        title: st.title,
+        dueOffset: st.due_offset_days || 0,
+      })),
+      createdAt: t.created_at?.split('T')[0] || "",
+      createdBy: "System",
+    }))
+  }, [templatesApiData])
 
   const roleInfo = ROLE_INFO[currentUserRole]
   const canManageDepartments = roleInfo.isSuperAdmin
@@ -686,71 +662,24 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
 
   const handleSaveTemplate = async () => {
     try {
+      const templateData = {
+        name: newTemplate.name,
+        description: newTemplate.description,
+        subtasks: newTemplate.subtasks.map((st, index) => ({
+          title: st.title,
+          due_offset_days: st.dueOffset,
+          order_index: index,
+        })),
+      }
+
       if (editingTemplate) {
-        // Update existing template
-        const response = await fetch('/api/categories/templates', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: editingTemplate.id,
-            name: newTemplate.name,
-            description: newTemplate.description,
-            subtasks: newTemplate.subtasks.map((st, index) => ({
-              title: st.title,
-              due_offset_days: st.dueOffset,
-              order_index: index,
-            })),
-          }),
+        await updateTemplateMutation.mutateAsync({
+          id: editingTemplate.id,
+          ...templateData,
         })
-
-        if (!response.ok) {
-          const error = await response.json()
-          throw new Error(error.error || 'Failed to update template')
-        }
-
-        setTemplates((prev) =>
-          prev.map((t) =>
-            t.id === editingTemplate.id
-              ? { ...t, name: newTemplate.name, description: newTemplate.description, category: newTemplate.category, subtasks: newTemplate.subtasks }
-              : t,
-          ),
-        )
         toast({ title: "Template Updated", description: "Template has been updated successfully." })
       } else {
-        // Create new template
-        const response = await fetch('/api/categories/templates', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: newTemplate.name,
-            description: newTemplate.description,
-            subtasks: newTemplate.subtasks.map((st, index) => ({
-              title: st.title,
-              due_offset_days: st.dueOffset,
-              order_index: index,
-            })),
-          }),
-        })
-
-        if (!response.ok) {
-          const error = await response.json()
-          throw new Error(error.error || 'Failed to create template')
-        }
-
-        const created = await response.json()
-        const template: TaskTemplate = {
-          id: created.id,
-          name: created.name,
-          description: created.description || "",
-          category: created.category?.name || "Academic",
-          subtasks: (created.subtasks || []).map((st: any) => ({
-            title: st.title,
-            dueOffset: st.due_offset_days || 0,
-          })),
-          createdAt: new Date().toISOString().split("T")[0],
-          createdBy: "Current User",
-        }
-        setTemplates((prev) => [...prev, template])
+        await createTemplateMutation.mutateAsync(templateData)
         toast({ title: "Template Created", description: "New template has been created successfully." })
       }
     } catch (error) {
@@ -783,18 +712,9 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     if (!deleteTemplateId) return
 
     try {
-      const response = await fetch(`/api/categories/templates?id=${deleteTemplateId}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to delete template')
-      }
-
-      setTemplates((prev) => prev.filter((t) => t.id !== deleteTemplateId))
-      setDeleteTemplateId(null)
+      await deleteTemplateMutation.mutateAsync(deleteTemplateId)
       toast({ title: "Template Deleted", description: "Template has been deleted successfully." })
+      setDeleteTemplateId(null)
     } catch (error) {
       console.error('Template delete error:', error)
       toast({
@@ -825,8 +745,8 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
             name: newSubject.name,
             credits: newSubject.credits,
             type: newSubject.type === 'Optional' ? 'optional' : 'compulsory',
-            target_year: parseInt(newSubject.year),
-            semester_ids: newSubject.semester_ids,
+            target_year: newSubject.year ? parseInt(newSubject.year) : null,
+            semester_number: newSubject.semester ? parseInt(newSubject.semester) : null,
           }),
         })
 
@@ -854,9 +774,8 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
             credits: newSubject.credits,
             type: newSubject.type === 'Optional' ? 'optional' : 'compulsory',
             department_id: dept.id,
-            target_year: parseInt(newSubject.year),
-            semester_id: newSubject.semester_ids[0], // API currently takes plural for PATCH but maybe single for POST or we update POST
-            semester_ids: newSubject.semester_ids, // Better to send both if supported or update API
+            target_year: newSubject.year ? parseInt(newSubject.year) : null,
+            semester_number: newSubject.semester ? parseInt(newSubject.semester) : null,
           }),
         })
 
@@ -901,8 +820,8 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
       code: "",
       name: "",
       department: currentUserDepartment,
-      year: "1",
-      semester_ids: [],
+      year: "",
+      semester: "",
       credits: 3,
       type: "Compulsory",
       lecturerId: "",
@@ -913,12 +832,14 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
   // Handler from updates
   const handleEditSubject = (subject: Subject) => {
     setEditingSubject(subject)
+    // Get first semester number from the semesters array if available
+    const firstSemester = subject.semesters?.[0]?.semester?.semester_number
     setNewSubject({
       code: subject.code,
       name: subject.name,
       department: subject.department,
-      year: subject.year,
-      semester_ids: subject.semesters?.map(s => s.semester_id) || [],
+      year: subject.year || "",
+      semester: firstSemester ? String(firstSemester) : "",
       credits: subject.credits,
       type: subject.type,
       lecturerId: subject.lecturerId,
@@ -952,8 +873,8 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
         throw new Error(error.error || 'Failed to create department')
       }
 
-      const created = await response.json()
-      setDepartmentsDataState((prev) => [...prev, created])
+      await response.json()
+      queryClient.invalidateQueries({ queryKey: ['departments'] })
       setIsAddDeptDialogOpen(false)
       setNewDept({ code: '', name: '', full_name: '', head_id: '', color: '#3b82f6', icon: 'building' })
       toast({ title: "Department Created", description: "New department has been created successfully." })
@@ -997,10 +918,8 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
         throw new Error(error.error || 'Failed to update department')
       }
 
-      const updated = await response.json()
-      setDepartmentsDataState((prev) =>
-        prev.map((d) => (d.id === updated.id ? { ...d, ...updated } : d))
-      )
+      await response.json()
+      queryClient.invalidateQueries({ queryKey: ['departments'] })
       setIsEditDeptDialogOpen(false)
       setEditingDept(null)
       toast({ title: "Department Updated", description: "Department has been updated successfully." })
@@ -1049,8 +968,8 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
         throw new Error(error.error || 'Failed to create academic year')
       }
 
-      const created = await response.json()
-      setAcademicYearsData((prev) => [...prev, created])
+      await response.json()
+      queryClient.invalidateQueries({ queryKey: ['academic-years'] })
       setIsAddYearDialogOpen(false)
       setNewYear({ label: '', start_year: new Date().getFullYear(), end_year: new Date().getFullYear() + 1, status: 'pending' })
       toast({ title: "Academic Year Created", description: "New academic year has been created successfully." })
@@ -1107,10 +1026,8 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
         throw new Error(error.error || 'Failed to update academic year')
       }
 
-      const updated = await response.json()
-      setAcademicYearsData((prev) =>
-        prev.map((y) => (y.id === updated.id ? updated : y))
-      )
+      await response.json()
+      queryClient.invalidateQueries({ queryKey: ['academic-years'] })
       setIsEditYearDialogOpen(false)
       setEditingYear(null)
       toast({ title: "Academic Year Updated", description: "Academic year has been updated successfully." })
@@ -1139,11 +1056,8 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
 
       if (!response.ok) throw new Error('Failed to update status')
 
-      const updated = await response.json()
-      setAcademicYearsData(prev => prev.map(year => ({
-        ...year,
-        semesters: year.semesters?.map(sem => sem.id === semesterId ? updated : sem)
-      })))
+      await response.json()
+      queryClient.invalidateQueries({ queryKey: ['academic-years'] })
 
       toast({ title: "Status Updated", description: "Semester status has been updated successfully." })
     } catch (error) {
@@ -1318,7 +1232,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                         <CardContent className="pt-0">
                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-2">
                             {year.semesters?.map((sem) => (
-                              <div key={sem.id} className="bg-white p-3 rounded-lg border shadow-sm flex flex-col gap-2">
+                              <div key={sem.id} className={`p-3 rounded-lg border shadow-sm flex flex-col gap-2 ${sem.status === 'ongoing' ? 'bg-green-300' : sem.status === 'completed' ? 'bg-green-100' : 'bg-outline'}`}>
                                 <div className="flex items-center justify-between">
                                   <span className="text-sm font-semibold text-slate-700">Year {sem.year_number} Sem {sem.semester_number}</span>
                                   <Badge variant={sem.status === 'ongoing' ? 'default' : sem.status === 'completed' ? 'secondary' : 'outline'} className="capitalize h-5 px-1.5 text-[10px]">
@@ -1658,7 +1572,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                           </div>
                           <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
-                              <Label>Year</Label>
+                              <Label>Year (Optional)</Label>
                               <Select
                                 value={newSubject.year}
                                 onValueChange={(val) => setNewSubject({ ...newSubject, year: val })}
@@ -1674,41 +1588,20 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                                 </SelectContent>
                               </Select>
                             </div>
-                            <div className="space-y-4">
-                              <Label>Semesters</Label>
-                              <ScrollArea className="h-[120px] border rounded-md p-2">
-                                <div className="space-y-3">
-                                  {academicYearsData.map(year => (
-                                    <div key={year.id} className="space-y-1">
-                                      <p className="text-[10px] font-bold text-muted-foreground uppercase">{year.label}</p>
-                                      <div className="grid grid-cols-2 gap-2">
-                                        {year.semesters?.map(sem => (
-                                          <div key={sem.id} className="flex items-center space-x-2">
-                                            <Checkbox
-                                              id={`sem-${sem.id}`}
-                                              checked={newSubject.semester_ids.includes(sem.id)}
-                                              onCheckedChange={(checked) => {
-                                                if (checked) {
-                                                  setNewSubject(prev => ({
-                                                    ...prev,
-                                                    semester_ids: [...prev.semester_ids, sem.id]
-                                                  }))
-                                                } else {
-                                                  setNewSubject(prev => ({
-                                                    ...prev,
-                                                    semester_ids: prev.semester_ids.filter(id => id !== sem.id)
-                                                  }))
-                                                }
-                                              }}
-                                            />
-                                            <label htmlFor={`sem-${sem.id}`} className="text-xs">S{sem.semester_number}</label>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              </ScrollArea>
+                            <div className="space-y-2">
+                              <Label>Semester (Optional)</Label>
+                              <Select
+                                value={newSubject.semester}
+                                onValueChange={(val) => setNewSubject({ ...newSubject, semester: val })}
+                              >
+                                <SelectTrigger>
+                                  <SelectValue placeholder="Select semester" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="1">Semester 1</SelectItem>
+                                  <SelectItem value="2">Semester 2</SelectItem>
+                                </SelectContent>
+                              </Select>
                             </div>
                           </div>
                         </div>
@@ -2064,8 +1957,11 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
             </Button>
             <Button
               onClick={handleSaveTemplate}
-              disabled={!newTemplate.name || newTemplate.subtasks.some((s) => !s.title)}
+              disabled={createTemplateMutation.isPending || updateTemplateMutation.isPending || !newTemplate.name || newTemplate.subtasks.some((s) => !s.title)}
             >
+              {(createTemplateMutation.isPending || updateTemplateMutation.isPending) && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
               {editingTemplate ? "Save Changes" : "Create Template"}
             </Button>
           </DialogFooter>
@@ -2125,8 +2021,22 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteTemplate} className="bg-destructive text-destructive-foreground">
-              Delete
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault()
+                handleDeleteTemplate()
+              }}
+              disabled={deleteTemplateMutation.isPending}
+              className="bg-destructive text-destructive-foreground"
+            >
+              {deleteTemplateMutation.isPending ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete"
+              )}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2202,7 +2112,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Year</Label>
+              <Label>Year (Optional)</Label>
               <Select
                 value={newSubject.year}
                 onValueChange={(val) => setNewSubject((prev) => ({ ...prev, year: val }))}
@@ -2218,41 +2128,20 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-4">
-              <Label>Semesters</Label>
-              <ScrollArea className="h-[120px] border rounded-md p-2">
-                <div className="space-y-3">
-                  {academicYearsData.map(year => (
-                    <div key={year.id} className="space-y-1">
-                      <p className="text-[10px] font-bold text-muted-foreground uppercase">{year.label}</p>
-                      <div className="grid grid-cols-2 gap-2">
-                        {year.semesters?.map(sem => (
-                          <div key={sem.id} className="flex items-center space-x-2">
-                            <Checkbox
-                              id={`edit-sem-${sem.id}`}
-                              checked={newSubject.semester_ids.includes(sem.id)}
-                              onCheckedChange={(checked) => {
-                                if (checked) {
-                                  setNewSubject(prev => ({
-                                    ...prev,
-                                    semester_ids: [...prev.semester_ids, sem.id]
-                                  }))
-                                } else {
-                                  setNewSubject(prev => ({
-                                    ...prev,
-                                    semester_ids: prev.semester_ids.filter(id => id !== sem.id)
-                                  }))
-                                }
-                              }}
-                            />
-                            <label htmlFor={`edit-sem-${sem.id}`} className="text-xs">S{sem.semester_number}</label>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </ScrollArea>
+            <div className="space-y-2">
+              <Label>Semester (Optional)</Label>
+              <Select
+                value={newSubject.semester}
+                onValueChange={(val) => setNewSubject((prev) => ({ ...prev, semester: val }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select semester" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">Semester 1</SelectItem>
+                  <SelectItem value="2">Semester 2</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="subject-credits">Credits</Label>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo, useCallback } from "react"
+import { useState, useMemo } from "react"
 import { ClipboardList, Users, AlertTriangle, CheckCircle2, ArrowUpRight, Building2, Plus, Loader2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -24,6 +24,8 @@ import {
   CartesianGrid,
   Legend,
 } from "recharts"
+import { useTasks, useUsers } from "@/lib/hooks/api"
+import { useQueryClient } from "@tanstack/react-query"
 
 interface AdminDashboardProps {
   onTaskSelect: (taskId: string) => void
@@ -34,42 +36,14 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
   const { profile } = useAuth()
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [departmentFilter, setDepartmentFilter] = useState("all")
-  const [tasks, setTasks] = useState<any[]>([])
-  const [users, setUsers] = useState<any[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true)
-    setError(null)
-    try {
-      const [tasksRes, usersRes] = await Promise.all([
-        fetch('/api/tasks'),
-        fetch('/api/users')
-      ])
+  // TanStack Query hooks
+  const { data: tasks = [], isLoading: isLoadingTasks, error: tasksError } = useTasks()
+  const { data: users = [], isLoading: isLoadingUsers } = useUsers()
 
-      if (!tasksRes.ok || !usersRes.ok) {
-        throw new Error('Failed to fetch dashboard data')
-      }
-
-      const [tasksData, usersData] = await Promise.all([
-        tasksRes.json(),
-        usersRes.json()
-      ])
-
-      setTasks(tasksData)
-      setUsers(usersData)
-    } catch (err) {
-      console.error('Error fetching dashboard data:', err)
-      setError(err instanceof Error ? err.message : 'An error occurred')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetchData()
-  }, [fetchData])
+  const isLoading = isLoadingTasks || isLoadingUsers
+  const error = tasksError ? (tasksError instanceof Error ? tasksError.message : 'An error occurred') : null
+  const queryClient = useQueryClient()
 
   // Transform backend tasks to TaskCardData
   const taskCardData: TaskCardData[] = useMemo(() => {
@@ -269,7 +243,7 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
               <h3 className="text-lg font-bold text-destructive">Dashboard Error</h3>
               <p className="text-muted-foreground">{error}</p>
             </div>
-            <Button variant="outline" onClick={fetchData}>Try Again</Button>
+            <Button variant="outline" onClick={() => queryClient.invalidateQueries({ queryKey: ['tasks'] })}>Try Again</Button>
           </CardContent>
         </Card>
       </div>

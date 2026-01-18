@@ -103,7 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const signOut = useCallback(async () => {
         setIsLoading(true)
         try {
-            await supabase.auth.signOut()
+            // Sign out with global scope to clear all sessions (including server-side)
+            await supabase.auth.signOut({ scope: 'global' })
             setUser(null)
             setProfile(null)
             setSession(null)
@@ -111,6 +112,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             // Clear any persisted role data
             if (typeof window !== 'undefined') {
                 localStorage.removeItem('pulse-role-storage')
+                // Clear TanStack Query cache by removing its storage
+                localStorage.removeItem('REACT_QUERY_OFFLINE_CACHE')
+                // Redirect to login page
+                window.location.href = '/login'
             }
         } catch (err) {
             console.error('Sign out error:', err)

@@ -38,6 +38,7 @@ import { ROLE_INFO } from "@/lib/access"
 import { CreateTaskModal } from "@/components/dashboard/shared/create-task-modal"
 import { useRoleStore } from "@/lib/store/use-role-store"
 import { useAuth } from "@/lib/auth"
+import { useTasks } from "@/lib/hooks/api/use-tasks"
 
 const superadminNavItems = [
   { id: "admin-dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -114,15 +115,28 @@ export function Sidebar() {
   const isTeamMember = roleInfo.isTeamMember
   const isStaffAdmin = roleInfo.isStaffAdmin
 
+  // Fetch tasks to get dynamic ongoing count
+  const { data: tasks } = useTasks()
+  const ongoingTaskCount = tasks?.filter(
+    (t) => t.status !== 'completed'
+  ).length || 0
+
+  // Build nav items with dynamic task count
+  const getNavItemsWithCount = (items: typeof superadminNavItems) => {
+    return items.map(item =>
+      item.id === 'tasks' ? { ...item, count: ongoingTaskCount } : item
+    )
+  }
+
   const navItems = isSuperAdmin
-    ? superadminNavItems
+    ? getNavItemsWithCount(superadminNavItems)
     : isAdmin
-      ? departmentHeadNavItems
+      ? getNavItemsWithCount(departmentHeadNavItems)
       : isProjectLeader
-        ? projectLeaderNavItems
+        ? getNavItemsWithCount(projectLeaderNavItems)
         : isStaffAdmin
           ? staffAdminNavItems
-          : teamMemberNavItems
+          : getNavItemsWithCount(teamMemberNavItems)
 
   const systemItems = isStaffAdmin
     ? [{ id: "profile", label: "User Profile", icon: UserCircle }]
