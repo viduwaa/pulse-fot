@@ -29,7 +29,6 @@ export async function GET(request: NextRequest) {
         *,
         department:departments(id, code, name),
         semesters:subject_semesters(semester_id, semester:semesters(id, year_number, semester_number, academic_year:academic_years(id, label))),
-        batches:subject_batches(batch_id, batch:batches(id, year, current_year)),
         lecturers:subject_lecturers(id, user_id, is_coordinator, user:users(id, first_name, last_name, full_name, avatar_url))
       `)
       .eq('is_active', true)
@@ -229,18 +228,6 @@ export async function PATCH(request: NextRequest) {
           semester_id: sid,
         }))
         await supabaseAdmin.from('subject_semesters').insert(semesterLinks)
-      }
-    }
-
-    // Handle batch relations if provided
-    if (body.batch_ids !== undefined) {
-      await supabaseAdmin.from('subject_batches').delete().eq('subject_id', body.id)
-      if (body.batch_ids.length > 0) {
-        const batchLinks = body.batch_ids.map((bid: string) => ({
-          subject_id: body.id,
-          batch_id: bid,
-        }))
-        await supabaseAdmin.from('subject_batches').insert(batchLinks)
       }
     }
 
