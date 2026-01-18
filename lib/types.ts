@@ -242,6 +242,7 @@ export interface Subtask {
   title: string
   completed: boolean
   assignedTo?: string
+  assigned_to?: string
   dueDate?: string
   completionComment?: string
   completedAt?: string
