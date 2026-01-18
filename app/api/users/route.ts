@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
-// GET /api/users - List users with status filtering
+// GET /api/users - List users with filtering and pagination
 export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient()
@@ -28,6 +28,10 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams
     const status = searchParams.get('status') // 'active', 'pending', or 'all'
     const departmentId = searchParams.get('department_id')
+    const role = searchParams.get('role')
+    const search = searchParams.get('search')
+    const limit = parseInt(searchParams.get('limit') || '15', 10)
+    const offset = parseInt(searchParams.get('offset') || '0', 10)
 
     // Build query with supabaseAdmin to see all users (including inactive)
     let query = supabaseAdmin
@@ -38,6 +42,8 @@ export async function GET(request: NextRequest) {
         last_name,
         full_name,
         email,
+        phone,
+        employee_id,
         avatar_url,
         role,
         lecturer_type,
@@ -45,7 +51,7 @@ export async function GET(request: NextRequest) {
         is_active,
         created_at,
         department:departments!users_department_id_fkey(id, code, name)
-      `)
+      `, { count: 'exact' })
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
 
@@ -56,30 +62,143 @@ export async function GET(request: NextRequest) {
       query = query.eq('is_active', false)
     }
 
+    // Apply role filter
+    if (role) {
+      query = query.eq('role', role as 'super_admin' | 'admin' | 'staff_admin' | 'project_leader' | 'team_member')
+    }
+
+    // Apply search filter (name or email)
+    if (search) {
+      query = query.or(`full_name.ilike.%${search}%,email.ilike.%${search}%,employee_id.ilike.%${search}%`)
+    }
+
     // Role-based filtering
     if (profile.role === 'admin' || profile.role === 'staff_admin') {
-      // Admins can only see users in their department
       query = query.eq('department_id', profile.department_id)
     } else if (departmentId && profile.role === 'super_admin') {
-      // Super admins can filter by department if specified
       query = query.eq('department_id', departmentId)
     }
 
-    const { data: users, error } = await query
+    // Apply pagination
+    query = query.range(offset, offset + limit - 1)
+
+    const { data: users, error, count } = await query
 
     if (error) {
       console.error('Users fetch error:', error)
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    return NextResponse.json(users)
+    // Fetch subtask stats for users
+    const userIds = users?.map(u => u.id) || []
+    
+    if (userIds.length > 0) {
+      const now = new Date().toISOString()
+      
+      const { data: subtaskAssignments } = await supabaseAdmin
+        .from('subtasks')
+        .select(`
+          id,
+          title,
+          assigned_to,
+          is_completed,
+          due_date,
+          task:tasks!subtasks_task_id_fkey(id, title, due_date)
+        `)
+        .in('assigned_to', userIds)
+      
+      const userStatsMap = new Map<string, {
+        activeTasks: number
+        completedTasks: number
+        overdueTasks: number
+        nearDeadlineTasks: number
+        recentTasks: Array<{ id: string; title: string; status: string; dueDate?: string }>
+      }>()
+      
+      userIds.forEach(id => {
+        userStatsMap.set(id, {
+          activeTasks: 0,
+          completedTasks: 0,
+          overdueTasks: 0,
+          nearDeadlineTasks: 0,
+          recentTasks: []
+        })
+      })
+      
+      // Get today at start of day for proper comparison
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      
+      // Near deadline = within 3 days
+      const nearDeadlineThreshold = new Date(today)
+      nearDeadlineThreshold.setDate(nearDeadlineThreshold.getDate() + 3)
+      
+      subtaskAssignments?.forEach(subtask => {
+        if (!subtask.assigned_to) return
+        const stats = userStatsMap.get(subtask.assigned_to)
+        if (!stats) return
+        
+        const parentTask = subtask.task as { id: string; title: string; due_date: string } | null
+        const dueDate = subtask.due_date || parentTask?.due_date
+        const dueDateObj = dueDate ? new Date(dueDate) : null
+        if (dueDateObj) dueDateObj.setHours(0, 0, 0, 0)
+        
+        if (subtask.is_completed) {
+          stats.completedTasks++
+        } else {
+          stats.activeTasks++
+          
+          if (dueDateObj) {
+            // Overdue = deadline has PASSED (strictly before today)
+            if (dueDateObj < today) {
+              stats.overdueTasks++
+            } 
+            // Near deadline = due within 3 days (including today)
+            else if (dueDateObj <= nearDeadlineThreshold) {
+              stats.nearDeadlineTasks++
+            }
+          }
+        }
+        
+        if (stats.recentTasks.length < 3) {
+          let displayStatus = subtask.is_completed ? 'completed' : 'in_progress'
+          if (!subtask.is_completed && dueDateObj) {
+            if (dueDateObj < today) {
+              displayStatus = 'overdue'
+            } else if (dueDateObj <= nearDeadlineThreshold) {
+              displayStatus = 'near_deadline'
+            }
+          }
+          
+          stats.recentTasks.push({
+            id: subtask.id,
+            title: `${parentTask?.title || 'Task'}: ${subtask.title}`,
+            status: displayStatus,
+            dueDate: dueDate || undefined
+          })
+        }
+      })
+      
+      const usersWithStats = users?.map(u => ({
+        ...u,
+        active_tasks: userStatsMap.get(u.id)?.activeTasks || 0,
+        completed_tasks: userStatsMap.get(u.id)?.completedTasks || 0,
+        overdue_tasks: userStatsMap.get(u.id)?.overdueTasks || 0,
+        near_deadline_tasks: userStatsMap.get(u.id)?.nearDeadlineTasks || 0,
+        recent_tasks: userStatsMap.get(u.id)?.recentTasks || []
+      }))
+      
+      return NextResponse.json({ users: usersWithStats, total: count, limit, offset })
+    }
+
+    return NextResponse.json({ users, total: count, limit, offset })
   } catch (error) {
     console.error('Users API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
-// PATCH /api/users - Update user status (Approve/Deactivate)
+// PATCH /api/users - Update user status
 export async function PATCH(request: NextRequest) {
   try {
     const supabase = await createClient()
@@ -89,7 +208,6 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    // Get current user profile to verify permissions
     const { data: profile } = await supabase
       .from('users')
       .select('role, department_id')
@@ -107,7 +225,6 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 })
     }
 
-    // Check if the target user is in the same department (if not super_admin)
     if (profile.role !== 'super_admin') {
       const { data: targetUser } = await supabaseAdmin
         .from('users')
@@ -120,7 +237,6 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    // Update user status using supabaseAdmin to bypass RLS
     const { data: updatedUser, error: updateError } = await supabaseAdmin
       .from('users')
       .update({ is_active: isActive })
@@ -136,6 +252,138 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json(updatedUser)
   } catch (error) {
     console.error('User PATCH error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+// POST /api/users - Create a new user
+export async function POST(request: NextRequest) {
+  try {
+    const supabase = await createClient()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const { data: profile } = await supabase
+      .from('users')
+      .select('role, department_id')
+      .eq('id', user.id)
+      .single()
+
+    if (!profile || !(['super_admin', 'admin', 'staff_admin'].includes(profile.role))) {
+      return NextResponse.json({ error: 'Forbidden - Only admins can create users' }, { status: 403 })
+    }
+
+    const body = await request.json()
+    const { firstName, lastName, email, role, departmentId, lecturerType, phone, employeeId } = body
+
+    if (!firstName || !lastName || !email || !role || !departmentId) {
+      return NextResponse.json({ 
+        error: 'Missing required fields: firstName, lastName, email, role, departmentId' 
+      }, { status: 400 })
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    if (!emailRegex.test(email)) {
+      return NextResponse.json({ error: 'Invalid email format' }, { status: 400 })
+    }
+
+    if ((profile.role === 'staff_admin' || profile.role === 'admin') && departmentId !== profile.department_id) {
+      return NextResponse.json({ 
+        error: 'You can only create users in your own department' 
+      }, { status: 403 })
+    }
+
+    const { generateTempPassword } = await import('@/lib/utils/password')
+    const tempPassword = generateTempPassword()
+
+    const { data: authData, error: createAuthError } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: tempPassword,
+      email_confirm: true,
+      user_metadata: { first_name: firstName, last_name: lastName }
+    })
+
+    if (createAuthError) {
+      console.error('Auth user creation error:', createAuthError)
+      if (createAuthError.message.includes('already registered')) {
+        return NextResponse.json({ error: 'A user with this email already exists' }, { status: 409 })
+      }
+      return NextResponse.json({ error: createAuthError.message }, { status: 500 })
+    }
+
+    if (!authData.user) {
+      return NextResponse.json({ error: 'Failed to create auth user' }, { status: 500 })
+    }
+
+    const { data: department } = await supabaseAdmin
+      .from('departments')
+      .select('name, code')
+      .eq('id', departmentId)
+      .single()
+
+    const { data: newUser, error: insertError } = await supabaseAdmin
+      .from('users')
+      .insert({
+        id: authData.user.id,
+        first_name: firstName,
+        last_name: lastName,
+        email,
+        role,
+        department_id: departmentId,
+        lecturer_type: lecturerType || 'junior',
+        phone: phone || null,
+        employee_id: employeeId || null,
+        password_hash: 'SUPABASE_AUTH_MANAGED',
+        is_active: true,
+      })
+      .select()
+      .single()
+
+    if (insertError) {
+      console.error('User profile insertion error:', insertError)
+      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
+      return NextResponse.json({ error: insertError.message }, { status: 500 })
+    }
+
+    try {
+      const { sendEmail, welcomeCredentialsEmail } = await import('@/lib/email/brevo')
+      const roleLabels: Record<string, string> = {
+        super_admin: 'Super Administrator',
+        admin: 'Administrator',
+        staff_admin: 'Staff Administrator',
+        project_leader: 'Project Leader',
+        team_member: 'Team Member',
+      }
+
+      const emailContent = welcomeCredentialsEmail({
+        recipientName: `${firstName} ${lastName}`,
+        email,
+        tempPassword,
+        role: roleLabels[role] || role,
+        department: department?.name || 'Unknown Department',
+        loginUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/login`,
+      })
+
+      await sendEmail({
+        to: email,
+        toName: `${firstName} ${lastName}`,
+        subject: emailContent.subject,
+        html: emailContent.html,
+      })
+    } catch (emailError) {
+      console.error('Failed to send welcome email:', emailError)
+    }
+
+    return NextResponse.json({
+      user: newUser,
+      message: 'User created successfully. Login credentials have been sent via email.',
+    }, { status: 201 })
+
+  } catch (error) {
+    console.error('User POST error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
