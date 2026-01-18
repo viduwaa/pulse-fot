@@ -1,6 +1,8 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
 import {
   LayoutDashboard,
   ListTodo,
@@ -33,12 +35,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
-import type { ViewType, UserRole } from "@/lib/access"
-import { ROLE_INFO } from "@/lib/access"
+import type { UserRole } from "@/lib/types"
+import { ROLE_INFO } from "@/lib/types"
 import { CreateTaskModal } from "@/components/dashboard/shared/create-task-modal"
-import { useRoleStore } from "@/lib/store/use-role-store"
 import { useAuth } from "@/lib/auth"
 import { useTasks } from "@/lib/hooks/api/use-tasks"
+
+// Map nav item IDs to URL paths
+const getNavPath = (id: string) => {
+  if (id === 'admin-dashboard') return '/dashboard'
+  return `/dashboard/${id}`
+}
 
 const superadminNavItems = [
   { id: "admin-dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -101,12 +108,9 @@ const roleColors: Record<UserRole, string> = {
 
 export function Sidebar() {
   const { profile, signOut } = useAuth()
-  const {
-    currentView,
-    userRole,
-    userDepartment,
-    setNavigate,
-  } = useRoleStore()
+  const pathname = usePathname()
+  const router = useRouter()
+  const userRole = profile?.role || 'team_member'
 
   const roleInfo = ROLE_INFO[userRole]
   const isSuperAdmin = roleInfo.isSuperAdmin
@@ -158,7 +162,7 @@ export function Sidebar() {
   const displayInitials = profile
     ? `${profile.firstName?.[0] || ''}${profile.lastName?.[0] || ''}`.toUpperCase()
     : 'U'
-  const displayDepartment = profile?.departmentCode || userDepartment
+  const displayDepartment = profile?.departmentCode || 'N/A'
 
   return (
     <>
@@ -218,15 +222,15 @@ export function Sidebar() {
             </p>
             {navItems.map((item) => {
               const Icon = item.icon
+              const navPath = getNavPath(item.id)
               const isActive =
-                currentView === item.id ||
-                (item.id === "admin-dashboard" && currentView === "task-detail" && isAdmin) ||
-                (item.id === "admin-dashboard" && currentView === "task-detail" && isTeamMember)
+                pathname === navPath ||
+                (item.id === 'tasks' && pathname?.startsWith('/dashboard/tasks'))
 
               return (
-                <button
+                <Link
                   key={item.id}
-                  onClick={() => setNavigate(item.id as ViewType)}
+                  href={navPath}
                   className={cn(
                     "w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all duration-200",
                     isActive
@@ -241,7 +245,7 @@ export function Sidebar() {
                       {(item as { count?: number }).count}
                     </Badge>
                   ) : null}
-                </button>
+                </Link>
               )
             })}
           </div>
@@ -250,12 +254,13 @@ export function Sidebar() {
             <p className="px-3 text-[10px] font-semibold text-sidebar-muted uppercase tracking-[0.15em] mb-2">System</p>
             {systemItems.map((item) => {
               const Icon = item.icon
-              const isActive = currentView === item.id
+              const navPath = getNavPath(item.id)
+              const isActive = pathname === navPath
 
               return (
-                <button
+                <Link
                   key={item.id}
-                  onClick={() => setNavigate(item.id as ViewType)}
+                  href={navPath}
                   className={cn(
                     "w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all duration-200",
                     isActive
@@ -265,7 +270,7 @@ export function Sidebar() {
                 >
                   <Icon className={cn("w-4 h-4", isActive && "text-primary")} />
                   {item.label}
-                </button>
+                </Link>
               )
             })}
           </div>
@@ -289,7 +294,7 @@ export function Sidebar() {
                 <div
                   onClick={(e) => {
                     e.stopPropagation()
-                    setNavigate("notifications")
+                    router.push('/dashboard/notifications')
                   }}
                   role="button"
                   tabIndex={0}
@@ -297,7 +302,7 @@ export function Sidebar() {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault()
                       e.stopPropagation()
-                      setNavigate("notifications")
+                      router.push('/dashboard/notifications')
                     }
                   }}
                   className="relative p-1 hover:bg-sidebar-accent rounded shrink-0 cursor-pointer"
@@ -310,8 +315,8 @@ export function Sidebar() {
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel>My Account</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setNavigate("profile")}>Profile Settings</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setNavigate("notifications")}>
+              <DropdownMenuItem onClick={() => router.push('/dashboard/profile')}>Profile Settings</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => router.push('/dashboard/notifications')}>
                 Notifications
                 <Badge variant="destructive" className="ml-auto text-xs">
                   7
@@ -330,8 +335,6 @@ export function Sidebar() {
       <CreateTaskModal
         open={isCreateTaskOpen}
         onOpenChange={setIsCreateTaskOpen}
-        currentUserRole={userRole}
-        currentUserDepartment={userDepartment}
       />
     </>
   )
