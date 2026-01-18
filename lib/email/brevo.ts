@@ -284,3 +284,102 @@ export function taskReminderEmail(data: {
     `
   }
 }
+
+// ============================================
+// Welcome Email with Credentials
+// ============================================
+
+export function welcomeCredentialsEmail(data: {
+  recipientName: string
+  email: string
+  tempPassword: string
+  role: string
+  department: string
+  loginUrl: string
+}): { subject: string; html: string } {
+  return {
+    subject: 'Welcome to PULSE - Your Account Credentials',
+    html: `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome to PULSE</title>
+</head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #1a1d23; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f4f4f5;">
+  <!-- Header -->
+  <div style="background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); padding: 32px 24px; text-align: center;">
+    <h1 style="color: white; margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.5px;">
+      ⚡ PULSE
+    </h1>
+    <p style="color: rgba(255,255,255,0.85); margin: 8px 0 0 0; font-size: 14px;">
+      Faculty of Technology
+    </p>
+  </div>
+  
+  <!-- Content -->
+  <div style="background: white; padding: 40px 32px; border-radius: 0 0 12px 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
+    <h2 style="color: #1a1d23; margin: 0 0 16px 0; font-size: 22px; font-weight: 600;">
+      Welcome to PULSE! 🎉
+    </h2>
+    
+    <p style="color: #52525b; margin: 0 0 24px 0;">
+      Hello <strong>${data.recipientName}</strong>,
+    </p>
+    
+    <p style="color: #52525b; margin: 0 0 24px 0;">
+      Your account has been created for the PULSE Work Progress Tracking System. 
+      You have been assigned the role of <strong>${data.role}</strong> in the <strong>${data.department}</strong> department.
+    </p>
+    
+    <!-- Credentials Box -->
+    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; margin: 24px 0;">
+      <h3 style="margin: 0 0 16px 0; color: #1a1d23; font-size: 16px; font-weight: 600;">
+        🔐 Your Login Credentials
+      </h3>
+      
+      <div style="margin-bottom: 12px;">
+        <p style="color: #64748b; margin: 0 0 4px 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Email Address</p>
+        <p style="color: #1a1d23; margin: 0; font-size: 16px; font-weight: 600; font-family: 'Courier New', monospace; background: #e2e8f0; padding: 8px 12px; border-radius: 6px;">
+          ${data.email}
+        </p>
+      </div>
+      
+      <div>
+        <p style="color: #64748b; margin: 0 0 4px 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Temporary Password</p>
+        <p style="color: #1a1d23; margin: 0; font-size: 16px; font-weight: 600; font-family: 'Courier New', monospace; background: #e2e8f0; padding: 8px 12px; border-radius: 6px;">
+          ${data.tempPassword}
+        </p>
+      </div>
+    </div>
+    
+    <!-- CTA Button -->
+    <div style="text-align: center; margin: 32px 0;">
+      <a href="${data.loginUrl}" 
+         style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 14px 0 rgba(99, 102, 241, 0.39);">
+        Login to PULSE
+      </a>
+    </div>
+    
+    <!-- Security Warning -->
+    <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 24px 0;">
+      <p style="color: #92400e; margin: 0; font-size: 13px;">
+        <strong>⚠️ Security Notice:</strong> Please change your password immediately after your first login. 
+        Do not share these credentials with anyone.
+      </p>
+    </div>
+    
+    <!-- Footer -->
+    <hr style="border: none; border-top: 1px solid #e4e4e7; margin: 32px 0 24px 0;">
+    
+    <p style="color: #a1a1aa; font-size: 12px; margin: 0; text-align: center;">
+      This is an automated message from PULSE - Work Progress Tracking System.<br>
+      Faculty of Technology, Rajarata University of Sri Lanka
+    </p>
+  </div>
+</body>
+</html>
+    `
+  }
+}
