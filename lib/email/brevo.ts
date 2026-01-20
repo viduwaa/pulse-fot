@@ -115,20 +115,20 @@ export function passwordResetEmail(data: {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Reset Your Password</title>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #1a1d23; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f4f4f5;">
+<body style="font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1a1d23; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f4f4f5;">
   <!-- Header -->
-  <div style="background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); padding: 32px 24px; text-align: center;">
-    <h1 style="color: white; margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.5px;">
+  <div style="background: #1a1d23; padding: 32px 24px; text-align: center;">
+    <h1 style="color: #14b8a6; margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.5px; font-family: 'Sora', 'DM Sans', sans-serif;">
       ⚡ PULSE
     </h1>
-    <p style="color: rgba(255,255,255,0.85); margin: 8px 0 0 0; font-size: 14px;">
+    <p style="color: rgba(255,255,255,0.7); margin: 8px 0 0 0; font-size: 14px;">
       Faculty of Technology
     </p>
   </div>
   
   <!-- Content -->
-  <div style="background: white; padding: 40px 32px; border-radius: 0 0 12px 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
-    <h2 style="color: #1a1d23; margin: 0 0 16px 0; font-size: 22px; font-weight: 600;">
+  <div style="background: white; padding: 40px 32px; border-radius: 0 0 8px 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
+    <h2 style="color: #1a1d23; margin: 0 0 16px 0; font-size: 22px; font-weight: 600; font-family: 'Sora', 'DM Sans', sans-serif;">
       Reset Your Password
     </h2>
     
@@ -143,7 +143,7 @@ export function passwordResetEmail(data: {
     <!-- CTA Button -->
     <div style="text-align: center; margin: 32px 0;">
       <a href="${data.resetUrl}" 
-         style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 14px 0 rgba(99, 102, 241, 0.39);">
+         style="display: inline-block; background: #14b8a6; color: #1a1d23; padding: 14px 32px; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
         Reset Password
       </a>
     </div>
@@ -152,7 +152,7 @@ export function passwordResetEmail(data: {
     <p style="color: #71717a; font-size: 13px; margin: 24px 0 16px 0;">
       If the button doesn't work, copy and paste this link into your browser:
     </p>
-    <p style="background: #f4f4f5; padding: 12px; border-radius: 6px; word-break: break-all; font-size: 12px; color: #6366f1; margin: 0 0 24px 0;">
+    <p style="background: #f4f4f5; padding: 12px; border-radius: 6px; word-break: break-all; font-size: 12px; color: #14b8a6; margin: 0 0 24px 0;">
       ${data.resetUrl}
     </p>
     
@@ -199,21 +199,21 @@ export function taskAssignmentEmail(data: {
   <meta charset="utf-8">
   <title>New Task Assignment</title>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1a1d23; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f4f4f5;">
-  <div style="background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); padding: 24px; text-align: center;">
-    <h1 style="color: white; margin: 0; font-size: 24px;">⚡ PULSE</h1>
-    <p style="color: rgba(255,255,255,0.85); margin: 4px 0 0 0; font-size: 13px;">Task Management</p>
+<body style="font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1a1d23; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f4f4f5;">
+  <div style="background: #1a1d23; padding: 24px; text-align: center;">
+    <h1 style="color: #14b8a6; margin: 0; font-size: 24px; font-family: 'Sora', 'DM Sans', sans-serif;">⚡ PULSE</h1>
+    <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0 0; font-size: 13px;">Task Management</p>
   </div>
   
-  <div style="background: white; padding: 32px 24px; border-radius: 0 0 12px 12px;">
-    <h2 style="color: #1a1d23; margin: 0 0 16px 0; font-size: 20px;">New Task Assigned</h2>
+  <div style="background: white; padding: 32px 24px; border-radius: 0 0 8px 8px;">
+    <h2 style="color: #1a1d23; margin: 0 0 16px 0; font-size: 20px; font-family: 'Sora', 'DM Sans', sans-serif;">New Task Assigned</h2>
     
     <p style="color: #52525b;">Hello <strong>${data.recipientName}</strong>,</p>
     
     <p style="color: #52525b;">${data.assignedBy} has assigned you a new task:</p>
     
-    <div style="background: #f8fafc; border-left: 4px solid #6366f1; padding: 16px; margin: 20px 0; border-radius: 0 8px 8px 0;">
-      <h3 style="margin: 0 0 8px 0; color: #1a1d23;">${data.taskTitle}</h3>
+    <div style="background: #f8fafc; border-left: 4px solid #14b8a6; padding: 16px; margin: 20px 0; border-radius: 0 8px 8px 0;">
+      <h3 style="margin: 0 0 8px 0; color: #1a1d23; font-family: 'Sora', 'DM Sans', sans-serif;">${data.taskTitle}</h3>
       ${data.taskDescription ? `<p style="color: #64748b; margin: 0 0 8px 0; font-size: 14px;">${data.taskDescription}</p>` : ''}
       <p style="color: #dc2626; font-weight: 600; margin: 0; font-size: 14px;">
         📅 Due: ${data.dueDate}
@@ -221,7 +221,7 @@ export function taskAssignmentEmail(data: {
     </div>
     
     <div style="text-align: center; margin: 24px 0;">
-      <a href="${data.taskUrl}" style="display: inline-block; background: #6366f1; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 600;">
+      <a href="${data.taskUrl}" style="display: inline-block; background: #14b8a6; color: #1a1d23; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 600;">
         View Task
       </a>
     </div>
@@ -240,7 +240,7 @@ export function taskReminderEmail(data: {
   taskUrl: string
 }): { subject: string; html: string } {
   const isOverdue = data.daysUntilDue <= 0
-  const urgencyColor = isOverdue ? '#dc2626' : data.daysUntilDue <= 1 ? '#dc2626' : data.daysUntilDue <= 3 ? '#f59e0b' : '#6366f1'
+  const urgencyColor = isOverdue ? '#dc2626' : data.daysUntilDue <= 1 ? '#dc2626' : data.daysUntilDue <= 3 ? '#f59e0b' : '#14b8a6'
   
   return {
     subject: isOverdue ? `⚠️ Task Overdue: ${data.taskTitle}` : `Task Reminder: ${data.taskTitle}`,
@@ -251,14 +251,14 @@ export function taskReminderEmail(data: {
   <meta charset="utf-8">
   <title>Task Reminder</title>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1a1d23; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f4f4f5;">
-  <div style="background: ${urgencyColor}; padding: 24px; text-align: center;">
-    <h1 style="color: white; margin: 0; font-size: 24px;">⚡ PULSE</h1>
-    <p style="color: rgba(255,255,255,0.85); margin: 4px 0 0 0; font-size: 13px;">Task Reminder</p>
+<body style="font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1a1d23; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f4f4f5;">
+  <div style="background: ${isOverdue ? '#dc2626' : '#1a1d23'}; padding: 24px; text-align: center;">
+    <h1 style="color: ${isOverdue ? 'white' : '#14b8a6'}; margin: 0; font-size: 24px; font-family: 'Sora', 'DM Sans', sans-serif;">⚡ PULSE</h1>
+    <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0 0; font-size: 13px;">Task Reminder</p>
   </div>
   
-  <div style="background: white; padding: 32px 24px; border-radius: 0 0 12px 12px;">
-    <h2 style="color: #1a1d23; margin: 0 0 16px 0; font-size: 20px;">
+  <div style="background: white; padding: 32px 24px; border-radius: 0 0 8px 8px;">
+    <h2 style="color: #1a1d23; margin: 0 0 16px 0; font-size: 20px; font-family: 'Sora', 'DM Sans', sans-serif;">
       ⏰ ${isOverdue ? 'Task Overdue!' : `Task Due in ${data.daysUntilDue} Day${data.daysUntilDue === 1 ? '' : 's'}`}
     </h2>
     
@@ -267,14 +267,14 @@ export function taskReminderEmail(data: {
     <p style="color: #52525b;">This is a reminder about your ${isOverdue ? 'overdue' : 'upcoming'} task:</p>
     
     <div style="background: #f8fafc; border-left: 4px solid ${urgencyColor}; padding: 16px; margin: 20px 0; border-radius: 0 8px 8px 0;">
-      <h3 style="margin: 0 0 8px 0; color: #1a1d23;">${data.taskTitle}</h3>
+      <h3 style="margin: 0 0 8px 0; color: #1a1d23; font-family: 'Sora', 'DM Sans', sans-serif;">${data.taskTitle}</h3>
       <p style="color: ${urgencyColor}; font-weight: 600; margin: 0; font-size: 14px;">
         📅 Due: ${data.dueDate}
       </p>
     </div>
     
     <div style="text-align: center; margin: 24px 0;">
-      <a href="${data.taskUrl}" style="display: inline-block; background: ${urgencyColor}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 600;">
+      <a href="${data.taskUrl}" style="display: inline-block; background: ${isOverdue ? '#dc2626' : '#14b8a6'}; color: ${isOverdue ? 'white' : '#1a1d23'}; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 600;">
         View Task
       </a>
     </div>
@@ -307,20 +307,20 @@ export function welcomeCredentialsEmail(data: {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Welcome to PULSE</title>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #1a1d23; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f4f4f5;">
+<body style="font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1a1d23; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f4f4f5;">
   <!-- Header -->
-  <div style="background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); padding: 32px 24px; text-align: center;">
-    <h1 style="color: white; margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.5px;">
+  <div style="background: #1a1d23; padding: 32px 24px; text-align: center;">
+    <h1 style="color: #14b8a6; margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.5px; font-family: 'Sora', 'DM Sans', sans-serif;">
       ⚡ PULSE
     </h1>
-    <p style="color: rgba(255,255,255,0.85); margin: 8px 0 0 0; font-size: 14px;">
+    <p style="color: rgba(255,255,255,0.7); margin: 8px 0 0 0; font-size: 14px;">
       Faculty of Technology
     </p>
   </div>
   
   <!-- Content -->
-  <div style="background: white; padding: 40px 32px; border-radius: 0 0 12px 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
-    <h2 style="color: #1a1d23; margin: 0 0 16px 0; font-size: 22px; font-weight: 600;">
+  <div style="background: white; padding: 40px 32px; border-radius: 0 0 8px 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
+    <h2 style="color: #1a1d23; margin: 0 0 16px 0; font-size: 22px; font-weight: 600; font-family: 'Sora', 'DM Sans', sans-serif;">
       Welcome to PULSE! 🎉
     </h2>
     
@@ -334,8 +334,8 @@ export function welcomeCredentialsEmail(data: {
     </p>
     
     <!-- Credentials Box -->
-    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; margin: 24px 0;">
-      <h3 style="margin: 0 0 16px 0; color: #1a1d23; font-size: 16px; font-weight: 600;">
+    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 24px; margin: 24px 0;">
+      <h3 style="margin: 0 0 16px 0; color: #1a1d23; font-size: 16px; font-weight: 600; font-family: 'Sora', 'DM Sans', sans-serif;">
         🔐 Your Login Credentials
       </h3>
       
@@ -357,7 +357,7 @@ export function welcomeCredentialsEmail(data: {
     <!-- CTA Button -->
     <div style="text-align: center; margin: 32px 0;">
       <a href="${data.loginUrl}" 
-         style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 14px 0 rgba(99, 102, 241, 0.39);">
+         style="display: inline-block; background: #14b8a6; color: #1a1d23; padding: 14px 32px; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
         Login to PULSE
       </a>
     </div>

@@ -15,6 +15,7 @@ import {
   RefreshCw,
   AlertCircle,
   MoreHorizontal,
+  Loader2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -24,91 +25,46 @@ import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
-import type { Notification } from "@/lib/types"
+import {
+  useNotifications,
+  useMarkNotificationRead,
+  useMarkAllNotificationsRead,
+  useDeleteNotification,
+  useClearAllNotifications,
+  type Notification,
+} from "@/lib/hooks/api"
 
-const mockNotifications: Notification[] = [
-  {
-    id: "1",
-    type: "mention",
-    title: "You were mentioned",
-    message: "Dr. Perera mentioned you in a comment on 'Grant Proposal Submission'",
-    read: false,
-    actionUrl: "/tasks/t3",
-    createdAt: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
-  },
-  {
-    id: "2",
-    type: "deadline",
-    title: "Deadline Approaching",
-    message: "'Student Evaluation Forms' is due in 2 days",
-    read: false,
-    actionUrl: "/tasks/t6",
-    createdAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
-  },
-  {
-    id: "3",
-    type: "assignment",
-    title: "New Task Assigned",
-    message: "You have been assigned to 'Annual Budget Review' by Admin",
-    read: false,
-    actionUrl: "/tasks/t7",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60).toISOString(),
-  },
-  {
-    id: "4",
-    type: "comment",
-    title: "New Comment",
-    message: "Dr. Fernando commented on 'Research Paper Review'",
-    read: true,
-    actionUrl: "/tasks/t2",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-  },
-  {
-    id: "5",
-    type: "update",
-    title: "Task Updated",
-    message: "'Complete Semester Report' status changed to In Progress",
-    read: true,
-    actionUrl: "/tasks/t4",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString(),
-  },
-  {
-    id: "6",
-    type: "system",
-    title: "Weekly Report Available",
-    message: "Your weekly performance report is now available for review",
-    read: true,
-    actionUrl: "/reports",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-  },
-  {
-    id: "7",
-    type: "deadline",
-    title: "Overdue Task",
-    message: "'Research Paper Review' is now overdue by 1 day",
-    read: false,
-    actionUrl: "/tasks/t3",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 25).toISOString(),
-  },
-]
-
-const notificationIcons: Record<Notification["type"], React.ReactNode> = {
+// Map notification types to icons
+const notificationIcons: Record<string, React.ReactNode> = {
   mention: <AtSign className="w-4 h-4" />,
   assignment: <ListTodo className="w-4 h-4" />,
   deadline: <Clock className="w-4 h-4" />,
   comment: <MessageSquare className="w-4 h-4" />,
   update: <RefreshCw className="w-4 h-4" />,
   system: <AlertCircle className="w-4 h-4" />,
+  task_created: <ListTodo className="w-4 h-4" />,
+  task_completed: <CheckCheck className="w-4 h-4" />,
+  task_overdue: <Clock className="w-4 h-4" />,
+  delay_request: <Clock className="w-4 h-4" />,
+  delay_approved: <CheckCheck className="w-4 h-4" />,
+  delay_rejected: <AlertCircle className="w-4 h-4" />,
 }
 
-const notificationColors: Record<Notification["type"], string> = {
+const notificationColors: Record<string, string> = {
   mention: "bg-pink-100 text-pink-600 dark:bg-pink-900 dark:text-pink-400",
   assignment: "bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-400",
   deadline: "bg-red-100 text-red-600 dark:bg-red-900 dark:text-red-400",
   comment: "bg-purple-100 text-purple-600 dark:bg-purple-900 dark:text-purple-400",
   update: "bg-amber-100 text-amber-600 dark:bg-amber-900 dark:text-amber-400",
   system: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  task_created: "bg-emerald-100 text-emerald-600 dark:bg-emerald-900 dark:text-emerald-400",
+  task_completed: "bg-green-100 text-green-600 dark:bg-green-900 dark:text-green-400",
+  task_overdue: "bg-red-100 text-red-600 dark:bg-red-900 dark:text-red-400",
+  delay_request: "bg-orange-100 text-orange-600 dark:bg-orange-900 dark:text-orange-400",
+  delay_approved: "bg-green-100 text-green-600 dark:bg-green-900 dark:text-green-400",
+  delay_rejected: "bg-red-100 text-red-600 dark:bg-red-900 dark:text-red-400",
 }
 
 function formatTimeAgo(dateString: string): string {
@@ -128,36 +84,42 @@ interface NotificationItemProps {
   onMarkRead: (id: string) => void
   onDelete: (id: string) => void
   onClick: () => void
+  isMarkingRead?: boolean
+  isDeleting?: boolean
 }
 
-function NotificationItem({ notification, onMarkRead, onDelete, onClick }: NotificationItemProps) {
+function NotificationItem({ notification, onMarkRead, onDelete, onClick, isMarkingRead, isDeleting }: NotificationItemProps) {
   return (
     <div
       className={cn(
         "flex gap-3 p-4 hover:bg-muted/50 cursor-pointer transition-colors border-l-2",
-        notification.read ? "border-transparent" : "border-primary bg-primary/5",
+        notification.is_read ? "border-transparent" : "border-primary bg-primary/5",
       )}
       onClick={onClick}
     >
       <div
         className={cn(
-          "w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0",
-          notificationColors[notification.type],
+          "w-10 h-10 rounded-full flex items-center justify-center shrink-0",
+          notificationColors[notification.type] || notificationColors.system,
         )}
       >
-        {notificationIcons[notification.type]}
+        {notificationIcons[notification.type] || notificationIcons.system}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2">
-          <p className={cn("text-sm font-medium", !notification.read && "text-foreground")}>{notification.title}</p>
+          <p className={cn("text-sm font-medium", !notification.is_read && "text-foreground")}>{notification.title}</p>
           <DropdownMenu>
             <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
               <Button variant="ghost" size="icon" className="h-6 w-6 -mt-1">
-                <MoreHorizontal className="w-4 h-4" />
+                {isMarkingRead || isDeleting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <MoreHorizontal className="w-4 h-4" />
+                )}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {!notification.read && (
+              {!notification.is_read && (
                 <DropdownMenuItem
                   onClick={(e) => {
                     e.stopPropagation()
@@ -182,7 +144,7 @@ function NotificationItem({ notification, onMarkRead, onDelete, onClick }: Notif
           </DropdownMenu>
         </div>
         <p className="text-sm text-muted-foreground mt-0.5 line-clamp-2">{notification.message}</p>
-        <p className="text-xs text-muted-foreground mt-2">{formatTimeAgo(notification.createdAt)}</p>
+        <p className="text-xs text-muted-foreground mt-2">{formatTimeAgo(notification.created_at)}</p>
       </div>
     </div>
   )
@@ -193,38 +155,44 @@ interface NotificationsCenterProps {
 }
 
 export function NotificationsCenter({ onTaskSelect }: NotificationsCenterProps) {
-  const [notifications, setNotifications] = useState<Notification[]>(mockNotifications)
   const [activeTab, setActiveTab] = useState("all")
 
-  const unreadCount = notifications.filter((n) => !n.read).length
+  // Use real data hooks
+  const { data: notifications = [], isLoading, refetch } = useNotifications()
+  const { mutate: markRead, isPending: isMarkingRead } = useMarkNotificationRead()
+  const { mutate: markAllRead, isPending: isMarkingAllRead } = useMarkAllNotificationsRead()
+  const { mutate: deleteNotification, isPending: isDeleting } = useDeleteNotification()
+  const { mutate: clearAll, isPending: isClearing } = useClearAllNotifications()
+
+  const unreadCount = notifications.filter((n) => !n.is_read).length
 
   const handleMarkRead = (id: string) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)))
+    markRead(id)
   }
 
   const handleMarkAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+    markAllRead()
   }
 
   const handleDelete = (id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id))
+    deleteNotification(id)
   }
 
   const handleClearAll = () => {
-    setNotifications([])
+    clearAll()
   }
 
   const filteredNotifications = notifications.filter((n) => {
-    if (activeTab === "unread") return !n.read
+    if (activeTab === "unread") return !n.is_read
     if (activeTab === "mentions") return n.type === "mention"
-    if (activeTab === "deadlines") return n.type === "deadline"
+    if (activeTab === "deadlines") return n.type === "deadline" || n.type === "task_overdue"
     return true
   })
 
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="flex-shrink-0 p-6 border-b border-border bg-background">
+      <div className="shrink-0 p-6 border-b border-border bg-background">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
@@ -233,14 +201,26 @@ export function NotificationsCenter({ onTaskSelect }: NotificationsCenterProps) 
             <div>
               <h1 className="text-2xl font-bold">Notifications</h1>
               <p className="text-muted-foreground text-sm">
-                {unreadCount > 0 ? `${unreadCount} unread notifications` : "All caught up!"}
+                {isLoading ? "Loading..." : unreadCount > 0 ? `${unreadCount} unread notifications` : "All caught up!"}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleMarkAllRead} disabled={unreadCount === 0}>
-              <CheckCheck className="w-4 h-4 mr-2" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleMarkAllRead}
+              disabled={unreadCount === 0 || isMarkingAllRead}
+            >
+              {isMarkingAllRead ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <CheckCheck className="w-4 h-4 mr-2" />
+              )}
               Mark all read
+            </Button>
+            <Button variant="outline" size="icon" onClick={() => refetch()}>
+              <RefreshCw className="w-4 h-4" />
             </Button>
             <Sheet>
               <SheetTrigger asChild>
@@ -314,7 +294,20 @@ export function NotificationsCenter({ onTaskSelect }: NotificationsCenterProps) 
 
       {/* Notification List */}
       <ScrollArea className="flex-1">
-        {filteredNotifications.length > 0 ? (
+        {isLoading ? (
+          <div className="p-4 space-y-4">
+            {Array(5).fill(0).map((_, i) => (
+              <div key={i} className="flex gap-3 p-4">
+                <Skeleton className="w-10 h-10 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-1/3" />
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-1/4" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredNotifications.length > 0 ? (
           <div className="divide-y divide-border">
             {filteredNotifications.map((notification) => (
               <NotificationItem
@@ -322,10 +315,13 @@ export function NotificationsCenter({ onTaskSelect }: NotificationsCenterProps) 
                 notification={notification}
                 onMarkRead={handleMarkRead}
                 onDelete={handleDelete}
+                isMarkingRead={isMarkingRead}
+                isDeleting={isDeleting}
                 onClick={() => {
                   handleMarkRead(notification.id)
-                  if (notification.actionUrl?.startsWith("/tasks/")) {
-                    onTaskSelect(notification.actionUrl.replace("/tasks/", ""))
+                  if (notification.action_url?.includes("/tasks/")) {
+                    const taskId = notification.action_url.split("/tasks/")[1]
+                    if (taskId) onTaskSelect(taskId)
                   }
                 }}
               />
@@ -342,9 +338,19 @@ export function NotificationsCenter({ onTaskSelect }: NotificationsCenterProps) 
 
       {/* Footer Actions */}
       {notifications.length > 0 && (
-        <div className="flex-shrink-0 p-4 border-t border-border bg-muted/30">
-          <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={handleClearAll}>
-            <Trash2 className="w-4 h-4 mr-2" />
+        <div className="shrink-0 p-4 border-t border-border bg-muted/30">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full text-muted-foreground"
+            onClick={handleClearAll}
+            disabled={isClearing}
+          >
+            {isClearing ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <Trash2 className="w-4 h-4 mr-2" />
+            )}
             Clear all notifications
           </Button>
         </div>
