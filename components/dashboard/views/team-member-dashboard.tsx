@@ -158,7 +158,7 @@ export function TeamMemberDashboard({ onTaskSelect, onNavigate }: TeamMemberDash
   const taskDistributionData = useMemo(() => {
     return [
       { name: 'Pending', value: metrics.pendingTasks, color: CHART_COLORS.pending },
-      { name: 'In Progress', value: metrics.inProgressTasks, color: CHART_COLORS.inProgress },
+      { name: 'Due Soon', value: metrics.dueSoonTasks, color: CHART_COLORS.inProgress },
       { name: 'Completed', value: metrics.completedTasks, color: CHART_COLORS.completed },
       { name: 'Overdue', value: metrics.overdueTasks, color: CHART_COLORS.overdue },
     ].filter(item => item.value > 0)
@@ -264,7 +264,7 @@ export function TeamMemberDashboard({ onTaskSelect, onNavigate }: TeamMemberDash
           </p>
         </div>
         <RefreshButton
-          onRefresh={refetch}
+          onRefresh={() => { refetch() }}
           isRefreshing={isFetching}
           tooltip="Refresh dashboard"
           size="lg"

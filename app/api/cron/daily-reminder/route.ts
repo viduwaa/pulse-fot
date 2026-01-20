@@ -38,7 +38,7 @@ export async function GET(request: Request) {
         title,
         due_date,
         assignees:task_assignees(
-          user:users(id, first_name, last_name, email)
+          user:users!user_id(id, first_name, last_name, email)
         )
       `)
       .in('status', ['pending', 'in_progress'])

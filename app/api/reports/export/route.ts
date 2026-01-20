@@ -206,7 +206,7 @@ async function fetchTasksData(
       completed_at,
       departments ( name ),
       task_categories ( name ),
-      task_assignees ( users ( first_name, last_name ) )
+      task_assignees ( users!user_id ( first_name, last_name ) )
     `)
     .is('deleted_at', null)
     .order('created_at', { ascending: false })

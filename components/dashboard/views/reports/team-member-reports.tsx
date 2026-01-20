@@ -189,7 +189,7 @@ export function TeamMemberReports() {
                 </div>
                 <div className="flex items-center gap-2">
                     <RefreshButton
-                        onRefresh={refetch}
+                        onRefresh={() => { refetch() }}
                         isRefreshing={isFetching}
                         tooltip="Refresh data"
                         size="md"

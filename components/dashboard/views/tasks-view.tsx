@@ -204,7 +204,7 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
           </div>
           <div className="flex items-center gap-2">
             <RefreshButton
-              onRefresh={refetch}
+              onRefresh={() => { refetch() }}
               isRefreshing={isFetching}
               tooltip="Refresh tasks"
             />

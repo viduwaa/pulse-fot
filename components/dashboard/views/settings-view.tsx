@@ -80,6 +80,7 @@ import {
   useCreateTemplate,
   useUpdateTemplate,
   useDeleteTemplate,
+  useActiveCategories,
 } from "@/lib/hooks/api"
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -192,6 +193,7 @@ interface TaskTemplate {
   createdAt: string
   createdBy: string
   category: string
+  categoryId: string
 }
 
 const initialTemplates: TaskTemplate[] = [
@@ -208,6 +210,7 @@ const initialTemplates: TaskTemplate[] = [
     createdAt: "2025-01-10",
     createdBy: "Dr. Silva",
     category: "Academic",
+    categoryId: "1",
   },
   {
     id: "2",
@@ -222,6 +225,7 @@ const initialTemplates: TaskTemplate[] = [
     createdAt: "2025-01-08",
     createdBy: "Prof. Jayasena",
     category: "Research",
+    categoryId: "2",
   },
   {
     id: "3",
@@ -236,6 +240,7 @@ const initialTemplates: TaskTemplate[] = [
     createdAt: "2025-01-05",
     createdBy: "Dr. Kumari",
     category: "Academic",
+    categoryId: "3",
   },
 ]
 
@@ -338,8 +343,9 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
   const { data: subjectsApiData = [], isLoading: isLoadingSubjects } = useSubjects()
   const { data: templatesApiData = [], isLoading: isLoadingTemplates } = useTemplates()
   const { data: usersData = [], isLoading: isLoadingUsers } = useActiveUsers()
+  const { data: categories = [], isLoading: isLoadingCategories } = useActiveCategories()
 
-  const isLoading = isLoadingYears || isLoadingDepts || isLoadingSubjects || isLoadingTemplates || isLoadingUsers
+  const isLoading = isLoadingYears || isLoadingDepts || isLoadingSubjects || isLoadingTemplates || isLoadingUsers || isLoadingCategories
   const queryClient = useQueryClient()
 
   // Template Mutation Hooks
@@ -371,7 +377,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
   const [newTemplate, setNewTemplate] = useState({
     name: "",
     description: "",
-    category: "Academic",
+    categoryId: "",
     subtasks: [{ title: "", dueOffset: 7 }],
   })
 
@@ -451,6 +457,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
       name: t.name,
       description: t.description || "",
       category: t.category?.name || "Academic",
+      categoryId: t.category_id || "",
       subtasks: (t.subtasks || []).map((st: any) => ({
         title: st.title,
         dueOffset: st.due_offset_days || 0,
@@ -678,6 +685,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
       const templateData = {
         name: newTemplate.name,
         description: newTemplate.description,
+        category_id: newTemplate.categoryId,
         subtasks: newTemplate.subtasks.map((st, index) => ({
           title: st.title,
           due_offset_days: st.dueOffset,
@@ -707,7 +715,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
 
     setIsTemplateDialogOpen(false)
     setEditingTemplate(null)
-    setNewTemplate({ name: "", description: "", category: "Academic", subtasks: [{ title: "", dueOffset: 7 }] })
+    setNewTemplate({ name: "", description: "", categoryId: "", subtasks: [{ title: "", dueOffset: 7 }] })
   }
 
   const handleEditTemplate = (template: TaskTemplate) => {
@@ -715,7 +723,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     setNewTemplate({
       name: template.name,
       description: template.description,
-      category: template.category,
+      categoryId: template.categoryId,
       subtasks: [...template.subtasks],
     })
     setIsTemplateDialogOpen(true)
@@ -1838,17 +1846,18 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
               <div className="space-y-2">
                 <Label>Category</Label>
                 <Select
-                  value={newTemplate.category}
-                  onValueChange={(value) => setNewTemplate((prev) => ({ ...prev, category: value }))}
+                  value={newTemplate.categoryId}
+                  onValueChange={(value) => setNewTemplate((prev) => ({ ...prev, categoryId: value }))}
                 >
                   <SelectTrigger>
-                    <SelectValue />
+                    <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Academic">Academic</SelectItem>
-                    <SelectItem value="Research">Research</SelectItem>
-                    <SelectItem value="Administrative">Administrative</SelectItem>
-                    <SelectItem value="Other">Other</SelectItem>
+                    {categories.map((category) => (
+                      <SelectItem key={category.id} value={category.id}>
+                        {category.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

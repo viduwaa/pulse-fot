@@ -106,7 +106,7 @@ async function generateDepartmentSnapshot(
   const avgCompletionTime =
     completedWithTimes.length > 0
       ? completedWithTimes.reduce((sum, t) => {
-          const created = new Date(t.created_at).getTime()
+          const created = new Date(t.created_at!).getTime()
           const completed = new Date(t.completed_at!).getTime()
           return sum + (completed - created) / (1000 * 60 * 60)
         }, 0) / completedWithTimes.length
@@ -182,7 +182,7 @@ async function generateFacultySnapshot(snapshotDate: string) {
   const avgCompletionTime =
     completedWithTimes.length > 0
       ? completedWithTimes.reduce((sum, t) => {
-          const created = new Date(t.created_at).getTime()
+          const created = new Date(t.created_at!).getTime()
           const completed = new Date(t.completed_at!).getTime()
           return sum + (completed - created) / (1000 * 60 * 60)
         }, 0) / completedWithTimes.length
