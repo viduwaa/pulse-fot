@@ -52,3 +52,14 @@ export {
   type UserProfile,
   type UserActivity,
 } from './use-profile'
+
+// Notification hooks
+export {
+  useNotifications,
+  useUnreadNotificationCount,
+  useMarkNotificationRead,
+  useMarkAllNotificationsRead,
+  useDeleteNotification,
+  useClearAllNotifications,
+  type Notification,
+} from './use-notifications'

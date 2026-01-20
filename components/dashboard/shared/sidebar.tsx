@@ -8,6 +8,7 @@ import {
   ListTodo,
   Users,
   FolderOpen,
+  FolderKanban,
   BarChart3,
   Settings,
   LogOut,
@@ -40,6 +41,7 @@ import { ROLE_INFO } from "@/lib/types"
 import { CreateTaskModal } from "@/components/dashboard/shared/create-task-modal"
 import { useAuth } from "@/lib/auth"
 import { useTasks } from "@/lib/hooks/api/use-tasks"
+import { useUnreadNotificationCount } from "@/lib/hooks/api/use-notifications"
 
 // Map nav item IDs to URL paths
 const getNavPath = (id: string) => {
@@ -70,7 +72,7 @@ const projectLeaderNavItems = [
   { id: "admin-dashboard", label: "My Projects", icon: Briefcase },
   { id: "kanban", label: "Board", icon: Kanban },
   { id: "tasks", label: "Project Tasks", icon: ListTodo, count: 6 },
-  { id: "users", label: "Team Members", icon: Users2 },
+  { id: "users", label: "Team Members", icon: Users },
   { id: "reports", label: "Project Report", icon: BarChart3 },
 ]
 
@@ -83,6 +85,7 @@ const teamMemberNavItems = [
 
 const staffAdminNavItems = [
   { id: "users", label: "Users", icon: Users },
+  { id: "categories", label: "Categories", icon: FolderKanban },
   { id: "settings", label: "System Settings", icon: Settings },
 ]
 
@@ -124,6 +127,9 @@ export function Sidebar() {
   const ongoingTaskCount = tasks?.filter(
     (t) => t.status !== 'completed'
   ).length || 0
+
+  // Fetch unread notification count
+  const { data: unreadCount = 0 } = useUnreadNotificationCount()
 
   // Build nav items with dynamic task count
   const getNavItemsWithCount = (items: typeof superadminNavItems) => {
@@ -182,8 +188,8 @@ export function Sidebar() {
           </div>
         </div>
 
-        {/* Quick Actions - Hide for Staff Admin */}
-        {(isAdmin || isStaffAdmin) && (
+        {/* Quick Actions - Only for roles that can create/assign tasks (not staff_admin) */}
+        {(isSuperAdmin || isAdmin || isProjectLeader) && (
           <div className="px-3 py-3 border-b border-sidebar-border">
             <Button
               className="w-full justify-start bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20"
@@ -308,7 +314,11 @@ export function Sidebar() {
                   className="relative p-1 hover:bg-sidebar-accent rounded shrink-0 cursor-pointer"
                 >
                   <Bell className="w-4 h-4 text-sidebar-muted" />
-                  <span className="absolute -top-1 -right-1 w-2 h-2 bg-destructive rounded-full animate-pulse-ring" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] bg-destructive rounded-full text-[9px] font-bold text-white flex items-center justify-center px-0.5">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
                 </div>
               </button>
             </DropdownMenuTrigger>
@@ -318,9 +328,11 @@ export function Sidebar() {
               <DropdownMenuItem onClick={() => router.push('/dashboard/profile')}>Profile Settings</DropdownMenuItem>
               <DropdownMenuItem onClick={() => router.push('/dashboard/notifications')}>
                 Notifications
-                <Badge variant="destructive" className="ml-auto text-xs">
-                  7
-                </Badge>
+                {unreadCount > 0 && (
+                  <Badge variant="destructive" className="ml-auto text-xs">
+                    {unreadCount}
+                  </Badge>
+                )}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem className="text-destructive" onClick={handleLogout}>

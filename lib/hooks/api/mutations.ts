@@ -343,6 +343,7 @@ interface CreateTaskData {
     due_date?: string
   }[]
   assignees?: string[]
+  delegated_to?: string  // Project leader ID for subtask delegation
 }
 
 export function useCreateTask() {

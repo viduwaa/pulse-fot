@@ -5,17 +5,29 @@ import { ROLE_INFO } from "@/lib/types"
 import { AdminDashboard } from "@/components/dashboard/views/admin-dashboard"
 import { ProjectLeaderDashboard } from "@/components/dashboard/views/project-leader-dashboard"
 import { TeamMemberDashboard } from "@/components/dashboard/views/team-member-dashboard"
-import { StaffAdminDashboard } from "@/components/dashboard/views/staff-admin-dashboard"
 import { useRouter } from "next/navigation"
+import { useEffect } from "react"
 
 export default function DashboardPage() {
   const { profile } = useAuth()
   const router = useRouter()
 
+  // Redirect staff_admin directly to users page
+  useEffect(() => {
+    if (profile && ROLE_INFO[profile.role]?.isStaffAdmin) {
+      router.replace('/dashboard/users')
+    }
+  }, [profile, router])
+
   if (!profile) return null
 
   const userRole = profile.role
   const roleInfo = ROLE_INFO[userRole]
+
+  // Staff admin is redirected to users page
+  if (roleInfo.isStaffAdmin) {
+    return null
+  }
 
   const handleNavigate = (view: string) => {
     router.push(`/dashboard/${view}`)
@@ -30,13 +42,10 @@ export default function DashboardPage() {
     return <AdminDashboard onTaskSelect={handleTaskSelect} onNavigate={handleNavigate} />
   }
   if (roleInfo.isProjectLeader) {
-    return <ProjectLeaderDashboard />
-  }
-  if (roleInfo.isStaffAdmin) {
-    return <StaffAdminDashboard />
+    return <ProjectLeaderDashboard onTaskSelect={handleTaskSelect} onNavigate={handleNavigate} />
   }
   if (roleInfo.isTeamMember) {
-    return <TeamMemberDashboard />
+    return <TeamMemberDashboard onTaskSelect={handleTaskSelect} onNavigate={handleNavigate} />
   }
 
   // Fallback

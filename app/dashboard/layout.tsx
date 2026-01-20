@@ -11,9 +11,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 // Role-based route access rules
 const ROUTE_ACCESS: Record<string, string[]> = {
     '/dashboard/workload': ['super_admin', 'admin', 'project_leader'],
-    '/dashboard/users': ['super_admin', 'admin', 'staff_admin'],
-    '/dashboard/categories': ['super_admin'],
-    '/dashboard/settings': ['super_admin', 'staff_admin'],
+    '/dashboard/users': ['super_admin', 'admin', 'staff_admin', 'project_leader'],
+    '/dashboard/categories': ['super_admin', 'admin', 'staff_admin'],
+    '/dashboard/settings': ['super_admin', 'staff_admin', 'admin'],
+    '/dashboard/teams': ['super_admin'],
 }
 
 export default function DashboardLayout({
@@ -92,7 +93,13 @@ export default function DashboardLayout({
                     <h1 className="text-xl font-semibold">Access Denied</h1>
                     <p className="text-muted-foreground">{error}</p>
                     <button
-                        onClick={() => router.push('/login')}
+                        onClick={async () => {
+                            // Create a new supabase client and sign out
+                            const { createClient } = await import('@/lib/supabase/client')
+                            const supabase = createClient()
+                            await supabase.auth.signOut()
+                            window.location.href = '/login'
+                        }}
                         className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90"
                     >
                         Return to Login

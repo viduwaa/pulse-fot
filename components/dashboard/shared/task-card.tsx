@@ -268,23 +268,23 @@ export function TaskCard({
 // Status Legend component for consistency
 export function TaskStatusLegend({ className }: { className?: string }) {
   return (
-    <div className={cn("flex items-center gap-6 text-sm flex-wrap", className)}>
+    <div className={cn("flex items-center gap-6 text-sm", className)}>
       <span className="text-muted-foreground font-medium">Status:</span>
-      <div className="flex items-center gap-2">
-        <div className="w-4 h-4 rounded bg-red-500" />
-        <span>Delayed</span>
+      <div className="flex items-center gap-1.5">
+        <div className="w-4 h-4 rounded-sm bg-red-500" />
+        <span className="text-foreground">Delayed</span>
       </div>
-      <div className="flex items-center gap-2">
-        <div className="w-4 h-4 rounded bg-orange-500" />
-        <span>Near Deadline</span>
+      <div className="flex items-center gap-1.5">
+        <div className="w-4 h-4 rounded-sm bg-orange-500" />
+        <span className="text-foreground">Near Deadline</span>
       </div>
-      <div className="flex items-center gap-2">
-        <div className="w-4 h-4 rounded bg-emerald-500" />
-        <span>Ongoing</span>
+      <div className="flex items-center gap-1.5">
+        <div className="w-4 h-4 rounded-sm bg-emerald-500" />
+        <span className="text-foreground">Ongoing</span>
       </div>
-      <div className="flex items-center gap-2">
-        <div className="w-4 h-4 rounded bg-slate-400" />
-        <span>Completed</span>
+      <div className="flex items-center gap-1.5">
+        <div className="w-4 h-4 rounded-sm bg-slate-500" />
+        <span className="text-foreground">Completed</span>
       </div>
     </div>
   )

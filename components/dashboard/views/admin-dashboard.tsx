@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { CreateTaskModal } from "@/components/dashboard/shared/create-task-modal"
 import { TaskCard, TaskStatusLegend, type TaskCardData } from "@/components/dashboard/shared/task-card"
+import { RefreshButton } from "@/components/ui/refresh-button"
 import type { Department } from "@/lib/types"
 import { useAuth } from "@/lib/auth/auth-context"
 import { format, isAfter, isBefore, addDays } from "date-fns"
@@ -24,7 +25,7 @@ import {
   CartesianGrid,
   Legend,
 } from "recharts"
-import { useTasks, useUsers } from "@/lib/hooks/api"
+import { useTasks, useUsers, useDepartments } from "@/lib/hooks/api"
 import { useQueryClient } from "@tanstack/react-query"
 
 interface AdminDashboardProps {
@@ -38,8 +39,12 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
   const [departmentFilter, setDepartmentFilter] = useState("all")
 
   // TanStack Query hooks
-  const { data: tasks = [], isLoading: isLoadingTasks, error: tasksError } = useTasks()
-  const { data: users = [], isLoading: isLoadingUsers } = useUsers()
+  // Main tasks query: only current department's tasks (for high priority list, metrics)
+  const { data: tasks = [], isLoading: isLoadingTasks, error: tasksError, refetch: refetchTasks, isFetching: isFetchingTasks } = useTasks()
+  // All departments tasks: for cross-department chart visualization
+  const { data: allDeptTasks = [] } = useTasks({ allDepartments: true })
+  const { data: usersResponse, isLoading: isLoadingUsers } = useUsers({ status: 'active', limit: 1 })
+  const { data: departmentsDataState = [] } = useDepartments()
 
   const isLoading = isLoadingTasks || isLoadingUsers
   const error = tasksError ? (tasksError instanceof Error ? tasksError.message : 'An error occurred') : null
@@ -72,12 +77,12 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
 
     return {
       totalTasks: total,
-      activeFaculty: users.length,
+      activeFaculty: usersResponse?.total || 0,
       delayedRate: total > 0 ? Math.round((delayed / total) * 100) : 0,
       completionRate: total > 0 ? Math.round((completed / total) * 100) : 0,
       delayedCount: delayed
     }
-  }, [tasks, users])
+  }, [tasks, usersResponse])
 
   const highPriorityTasks = useMemo(() => {
     const filtered = taskCardData.filter(t => t.priority === 'high' || t.priority === 'critical')
@@ -107,9 +112,9 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
   }, [tasks])
 
   const departmentTasksData = useMemo(() => {
-    const depts = ["IT", "BPT", "MTT", "EET", "FDT"]
+    const depts = ["ITT", "BPT", "MTT", "EET", "FDT"]
     return depts.map(code => {
-      const deptTasks = tasks.filter(t => t.department?.code === code)
+      const deptTasks = allDeptTasks.filter(t => t.department?.code === code)
       const now = new Date()
       const nearDeadlineDate = addDays(now, 3)
 
@@ -125,7 +130,7 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
         completed: deptTasks.filter(t => t.status === 'completed').length,
       }
     })
-  }, [tasks])
+  }, [allDeptTasks])
 
   const handleKPIClick = (view: string) => {
     onNavigate(view)
@@ -371,13 +376,18 @@ export function AdminDashboard({ onTaskSelect, onNavigate }: AdminDashboardProps
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Depts</SelectItem>
-                  <SelectItem value="IT">IT</SelectItem>
+                  <SelectItem value="ITT">ITT</SelectItem>
                   <SelectItem value="BPT">BPT</SelectItem>
                   <SelectItem value="MTT">MTT</SelectItem>
                   <SelectItem value="EET">EET</SelectItem>
                   <SelectItem value="FDT">FDT</SelectItem>
                 </SelectContent>
               </Select>
+              <RefreshButton
+                onRefresh={() => { refetchTasks() }}
+                isRefreshing={isFetchingTasks}
+                tooltip="Refresh tasks"
+              />
               <Button variant="outline" size="sm" className="gap-2 bg-transparent" onClick={() => onNavigate("tasks")}>
                 View All
                 <ArrowUpRight className="w-4 h-4" />

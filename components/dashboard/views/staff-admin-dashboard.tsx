@@ -21,7 +21,7 @@ export function StaffAdminDashboard() {
             const response = await fetch('/api/users?status=all')
             if (!response.ok) throw new Error('Failed to fetch user data')
             const data = await response.json()
-            setAllUsers(data)
+            setAllUsers(data.users || [])
         } catch (err) {
             console.error('Error fetching users:', err)
             setError(err instanceof Error ? err.message : 'An error occurred')
