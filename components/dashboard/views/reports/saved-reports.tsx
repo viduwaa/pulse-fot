@@ -91,7 +91,16 @@ export function SavedReports({ currentFilters, onLoadReport }: SavedReportsProps
     }
 
     if (error) {
-        return null // Don't show section if there's an error
+        return (
+            <Card className="border-destructive/20 bg-destructive/5">
+                <CardContent className="p-6 flex items-center justify-center text-center space-x-2">
+                    <AlertCircle className="h-5 w-5 text-destructive" />
+                    <span className="text-sm text-destructive font-medium">
+                        Failed to load saved reports: {error.message}
+                    </span>
+                </CardContent>
+            </Card>
+        )
     }
 
     return (

@@ -1,6 +1,6 @@
 "use client"
 
-import { Eye, Shield, KeyRound, UserMinus, MoreHorizontal, Phone } from "lucide-react"
+import { Eye, Shield, UserMinus, UserCheck, MoreHorizontal, Phone } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -20,7 +20,7 @@ interface UserTableProps {
     users: UserData[]
     onViewDetails: (user: UserData) => void
     onChangeRole: (user: UserData) => void
-    onManagePermissions: (user: UserData) => void
+    onReactivate: (user: UserData) => void
     onDeactivate: (user: UserData) => void
     canManage: boolean
 }
@@ -29,7 +29,7 @@ export function UserTable({
     users,
     onViewDetails,
     onChangeRole,
-    onManagePermissions,
+    onReactivate,
     onDeactivate,
     canManage,
 }: UserTableProps) {
@@ -42,7 +42,7 @@ export function UserTable({
                         <TableHead>Employee ID</TableHead>
                         <TableHead>Role</TableHead>
                         <TableHead>Dept</TableHead>
-                        <TableHead className="text-center">Tasks</TableHead>
+                        <TableHead className="text-center">Subtasks</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead className="w-[50px]"></TableHead>
                     </TableRow>
@@ -83,12 +83,14 @@ export function UserTable({
                                     <Badge variant="outline" className="text-xs w-fit">
                                         {ROLE_INFO[user.role]?.label || user.role}
                                     </Badge>
-                                    <Badge
-                                        variant="secondary"
-                                        className={`text-xs w-fit ${LECTURER_TYPES[user.lecturerType]?.color || ""}`}
-                                    >
-                                        {LECTURER_TYPES[user.lecturerType]?.label || user.lecturerType}
-                                    </Badge>
+                                    {user.role !== 'staff_admin' && user.lecturerType && (
+                                        <Badge
+                                            variant="secondary"
+                                            className={`text-xs w-fit ${LECTURER_TYPES[user.lecturerType]?.color || ""}`}
+                                        >
+                                            {LECTURER_TYPES[user.lecturerType]?.label || user.lecturerType}
+                                        </Badge>
+                                    )}
                                 </div>
                             </TableCell>
                             <TableCell>
@@ -102,7 +104,12 @@ export function UserTable({
                             </TableCell>
                             <TableCell className="text-center">
                                 <div className="flex flex-col items-center">
-                                    <span className="font-semibold text-sm">{user.activeTasks}</span>
+                                    <span className="font-semibold text-sm">
+                                        {user.activeTasks + user.completedTasks}
+                                    </span>
+                                    <span className="text-[10px] text-muted-foreground">
+                                        {user.activeTasks} active / {user.completedTasks} done
+                                    </span>
                                     {user.overdueTasks > 0 && (
                                         <span className="text-[10px] text-red-600">({user.overdueTasks} overdue)</span>
                                     )}
@@ -131,15 +138,18 @@ export function UserTable({
                                                     <Shield className="w-4 h-4 mr-2" />
                                                     Change Role
                                                 </DropdownMenuItem>
-                                                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onManagePermissions(user) }}>
-                                                    <KeyRound className="w-4 h-4 mr-2" />
-                                                    Manage Permissions
-                                                </DropdownMenuItem>
                                                 <DropdownMenuSeparator />
-                                                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDeactivate(user) }}>
-                                                    <UserMinus className="w-4 h-4 mr-2" />
-                                                    Deactivate User
-                                                </DropdownMenuItem>
+                                                {user.status === 'inactive' ? (
+                                                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onReactivate(user) }}>
+                                                        <UserCheck className="w-4 h-4 mr-2" />
+                                                        Reactivate User
+                                                    </DropdownMenuItem>
+                                                ) : (
+                                                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDeactivate(user) }}>
+                                                        <UserMinus className="w-4 h-4 mr-2" />
+                                                        Deactivate User
+                                                    </DropdownMenuItem>
+                                                )}
                                             </>
                                         )}
                                     </DropdownMenuContent>

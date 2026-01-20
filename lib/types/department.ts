@@ -1,6 +1,6 @@
 // Department-related type definitions
 
-export type DepartmentCode = "IT" | "MTT" | "BPT" | "FDT" | "EET"
+export type DepartmentCode = "ITT" | "MTT" | "BPT" | "FDT" | "EET"
 
 export interface Department {
   id: string
@@ -29,7 +29,7 @@ export interface DepartmentWithStats extends Department {
 }
 
 export const DEPARTMENTS: { code: DepartmentCode; name: string; fullName: string; color: string }[] = [
-  { code: "IT", name: "IT", fullName: "Information Technology", color: "#3B82F6" },
+  { code: "ITT", name: "ITT", fullName: "Information Technology", color: "#3B82F6" },
   { code: "MTT", name: "MTT", fullName: "Materials Technology", color: "#8B5CF6" },
   { code: "BPT", name: "BPT", fullName: "Bio Process Technology", color: "#10B981" },
   { code: "FDT", name: "FDT", fullName: "Food Technology", color: "#F59E0B" },

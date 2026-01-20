@@ -57,7 +57,7 @@ const roleUsers: Record<UserRole, RoleUser[]> = {
       name: "Dr. Hassan",
       email: "hassan@tec.rjt.ac.lk",
       role: "super_admin",
-      department: "IT",
+      department: "ITT",
       assignedDate: "2024-01-15",
       lastLogin: "2025-01-18T09:30:00",
       status: "active",
@@ -75,7 +75,7 @@ const roleUsers: Record<UserRole, RoleUser[]> = {
       name: "Dr. Kumari",
       email: "kumari@tec.rjt.ac.lk",
       role: "admin",
-      department: "IT",
+      department: "ITT",
       assignedDate: "2024-02-01",
       lastLogin: "2025-01-17T14:20:00",
       status: "active",
@@ -109,7 +109,7 @@ const roleUsers: Record<UserRole, RoleUser[]> = {
       name: "Dr. Silva",
       email: "silva@tec.rjt.ac.lk",
       role: "project_leader",
-      department: "IT",
+      department: "ITT",
       assignedDate: "2024-03-01",
       lastLogin: "2025-01-18T10:15:00",
       status: "active",
@@ -143,7 +143,7 @@ const roleUsers: Record<UserRole, RoleUser[]> = {
       name: "Ms. De Silva",
       email: "desilva@tec.rjt.ac.lk",
       role: "team_member",
-      department: "IT",
+      department: "ITT",
       assignedDate: "2024-04-01",
       lastLogin: "2025-01-18T11:00:00",
       status: "active",
@@ -159,7 +159,7 @@ const roleUsers: Record<UserRole, RoleUser[]> = {
       name: "Mr. Rajapaksa",
       email: "rajapaksa@tec.rjt.ac.lk",
       role: "team_member",
-      department: "IT",
+      department: "ITT",
       assignedDate: "2024-04-05",
       lastLogin: "2025-01-17T09:30:00",
       status: "active",
@@ -193,7 +193,7 @@ const roleUsers: Record<UserRole, RoleUser[]> = {
       name: "Mr. Bandara",
       email: "bandara@tec.rjt.ac.lk",
       role: "staff_admin",
-      department: "IT",
+      department: "ITT",
       assignedDate: "2024-05-01",
       lastLogin: "2025-01-18T08:00:00",
       status: "active",
@@ -287,7 +287,7 @@ export function RoleManagementView() {
         <div>
           <div className="flex items-center gap-3 mb-2">
             <Shield className="w-8 h-8 text-primary" />
-            <h1 className="text-3xl font-bold tracking-tight font-[family-name:var(--font-display)]">
+            <h1 className="text-3xl font-bold tracking-tight font-display">
               Role Management
             </h1>
           </div>

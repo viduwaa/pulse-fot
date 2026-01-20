@@ -53,7 +53,7 @@ export function TaskDetailView({
     const { toast } = useToast()
 
     // ============ API HOOKS ============
-    const { data: task, isLoading, error } = useTaskDetail(taskId)
+    const { data: task, isLoading, error, refetch, isFetching } = useTaskDetail(taskId)
     const updateTaskMutation = useUpdateTask()
     const deleteTaskMutation = useDeleteTask()
     const createSubtaskMutation = useCreateSubtask()
@@ -93,10 +93,22 @@ export function TaskDetailView({
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
     // ============ COMPUTED VALUES ============
-    const canEditTask =
+    // Check if current user is assigned to this task
+    const isAssignedToTask = (task?.assignees || []).some(
+        (a) => a.user?.id === currentUserId
+    )
+
+    // Permission: Full task editing (due date, priority, assignees, delete)
+    const canEditTaskFully =
         currentUserRole === 'super_admin' ||
-        task?.created_by === currentUserId ||
-        currentUserRole === 'admin'
+        currentUserRole === 'admin' ||
+        task?.created_by === currentUserId
+
+    // Permission: Project leader can edit description, attachments, and subtasks (but NOT due date)
+    const isProjectLeaderAssigned = currentUserRole === 'project_leader' && isAssignedToTask
+
+    // Combined permission for subtasks, description, attachments
+    const canEditTask = canEditTaskFully || isProjectLeaderAssigned
 
     // ============ HANDLERS ============
     const handleSaveDescription = () => {
@@ -125,14 +137,13 @@ export function TaskDetailView({
     }
 
     const handleSubtaskComplete = (subtask: Subtask) => {
+        // Completed subtasks cannot be uncompleted - this action is irreversible
         if (subtask.completed) {
-            updateSubtaskMutation.mutate(
-                { taskId: taskId!, data: { subtask_id: subtask.id, is_completed: false } },
-                {
-                    onSuccess: () => toast({ title: "Subtask Uncompleted" }),
-                    onError: (err) => toast({ title: "Error", description: err.message, variant: "destructive" }),
-                }
-            )
+            toast({
+                title: "Already Completed",
+                description: "This subtask has already been completed and cannot be undone.",
+                variant: "default",
+            })
             return
         }
         setSubtaskToComplete(subtask)
@@ -342,10 +353,8 @@ export function TaskDetailView({
                 isUpdating={updateTaskMutation.isPending}
                 canEditTask={canEditTask}
                 onBack={onBack}
-                onEditClick={() => {
-                    // TODO: Open edit task modal
-                    toast({ title: "Edit Task", description: "Edit functionality coming soon" })
-                }}
+                onRefresh={() => refetch()}
+                isRefreshing={isFetching}
             />
 
             <div className="flex-1 flex overflow-hidden">
@@ -398,6 +407,7 @@ export function TaskDetailView({
                                     users={users}
                                     canEditTask={canEditTask}
                                     currentUserId={currentUserId}
+                                    currentUserRole={currentUserRole}
                                     isAddingSubtask={isAddingSubtask}
                                     newSubtask={newSubtask}
                                     newSubtaskDueDate={newSubtaskDueDate}
@@ -491,6 +501,8 @@ export function TaskDetailView({
                     completedSubtasks={completedSubtasks}
                     totalSubtasks={subtasks.length}
                     canEditTask={canEditTask}
+                    canEditTaskFully={canEditTaskFully}
+                    currentUserRole={currentUserRole}
                     isUpdating={updateTaskMutation.isPending}
                     onStatusChange={(status) => {
                         if (taskId) updateTaskMutation.mutate({ taskId, data: { status: status as any } })
@@ -512,6 +524,7 @@ export function TaskDetailView({
                 onOpenChange={setCompletionDialogOpen}
                 subtask={subtaskToComplete}
                 completionComment={completionComment}
+                isSubmitting={updateSubtaskMutation.isPending}
                 onCompletionCommentChange={setCompletionComment}
                 onSubmit={submitSubtaskCompletion}
             />

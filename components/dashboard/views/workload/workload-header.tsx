@@ -9,7 +9,7 @@ interface WorkloadHeaderProps {
 
 export function WorkloadHeader({ onExport }: WorkloadHeaderProps) {
     return (
-        <div className="flex-shrink-0 p-6 border-b border-border bg-background">
+        <div className="shrink-0 p-6 border-b border-border bg-background">
             <div className="flex items-center justify-between mb-4">
                 <div>
                     <h1 className="text-2xl font-bold">Workload Dashboard</h1>

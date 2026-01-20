@@ -11,7 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 const departmentData = [
   { name: "BPT", ongoing: 12, delayed: 3, nearDeadline: 4 },
   { name: "MTT", ongoing: 8, delayed: 1, nearDeadline: 2 },
-  { name: "IT", ongoing: 15, delayed: 5, nearDeadline: 3 },
+  { name: "ITT", ongoing: 15, delayed: 5, nearDeadline: 3 },
   { name: "EET", ongoing: 10, delayed: 2, nearDeadline: 5 },
   { name: "FDT", ongoing: 6, delayed: 4, nearDeadline: 1 },
 ]
@@ -69,7 +69,7 @@ export function AlertsList() {
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <div>
-            <CardTitle className="text-xl font-[family-name:var(--font-display)]">Department Summary</CardTitle>
+            <CardTitle className="text-xl font-display">Department Alerts</CardTitle>
             <CardDescription>Task distribution by department</CardDescription>
           </div>
           <Badge variant="outline" className={`text-xs font-semibold ${getFilterBadgeStyle()}`}>

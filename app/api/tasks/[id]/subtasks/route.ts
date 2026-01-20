@@ -2,6 +2,42 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
+// Helper function to check if user can manage subtasks
+async function canManageSubtasks(userId: string, taskId: string, task: { created_by: string }): Promise<boolean> {
+  // Get user profile
+  const { data: profile } = await supabaseAdmin
+    .from('users')
+    .select('role')
+    .eq('id', userId)
+    .single()
+
+  if (!profile) return false
+
+  // Super admin and admin can manage any subtasks
+  if (profile.role === 'super_admin' || profile.role === 'admin') {
+    return true
+  }
+
+  // Task creator can manage subtasks
+  if (task.created_by === userId) {
+    return true
+  }
+
+  // Project leader can manage subtasks if they are assigned to the task
+  if (profile.role === 'project_leader') {
+    const { data: assignment } = await supabaseAdmin
+      .from('task_assignees')
+      .select('id')
+      .eq('task_id', taskId)
+      .eq('user_id', userId)
+      .single()
+    
+    if (assignment) return true
+  }
+
+  return false
+}
+
 // POST /api/tasks/[id]/subtasks - Create subtask
 export async function POST(
   request: NextRequest,
@@ -19,13 +55,19 @@ export async function POST(
     // Verify task exists
     const { data: task } = await supabaseAdmin
       .from('tasks')
-      .select('id, department_id')
+      .select('id, department_id, created_by')
       .eq('id', taskId)
       .is('deleted_at', null)
       .single()
 
     if (!task) {
       return NextResponse.json({ error: 'Task not found' }, { status: 404 })
+    }
+
+    // Check permission to manage subtasks
+    const hasPermission = await canManageSubtasks(user.id, taskId, task)
+    if (!hasPermission) {
+      return NextResponse.json({ error: 'You do not have permission to manage subtasks for this task' }, { status: 403 })
     }
 
     const body = await request.json()
@@ -74,14 +116,20 @@ export async function POST(
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    // Log activity
+    // Log activity for subtask creation
     await supabaseAdmin.from('activity_logs').insert({
       user_id: user.id,
       action: 'task_updated',
       entity_type: 'task',
       entity_id: taskId,
-      description: `added subtask "${body.title}"`,
-      metadata: { subtask_id: subtask.id },
+      description: `created subtask "${body.title}"${body.assigned_to ? ` and assigned to ${subtask.assignee?.full_name || 'a user'}` : ''}`,
+      metadata: { 
+        subtask_id: subtask.id,
+        subtask_title: body.title,
+        assigned_to: body.assigned_to || null,
+        assignee_name: subtask.assignee?.full_name || null,
+        action_detail: 'subtask_created',
+      },
     })
 
     return NextResponse.json(subtask, { status: 201 })
@@ -124,6 +172,27 @@ export async function PATCH(
       return NextResponse.json({ error: 'Subtask not found' }, { status: 404 })
     }
 
+    // Get task to check permissions
+    const { data: task } = await supabaseAdmin
+      .from('tasks')
+      .select('id, created_by')
+      .eq('id', taskId)
+      .single()
+
+    if (!task) {
+      return NextResponse.json({ error: 'Task not found' }, { status: 404 })
+    }
+
+    // Check permission to manage subtasks (except for completion which any assignee can do)
+    const isCompletionOnly = Object.keys(body).filter(k => k !== 'subtask_id' && k !== 'is_completed' && k !== 'completion_comment').length === 0
+    
+    if (!isCompletionOnly) {
+      const hasPermission = await canManageSubtasks(user.id, taskId, task)
+      if (!hasPermission) {
+        return NextResponse.json({ error: 'You do not have permission to manage subtasks for this task' }, { status: 403 })
+      }
+    }
+
     // Build update object
     const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() }
     
@@ -132,17 +201,21 @@ export async function PATCH(
     if (body.assigned_to !== undefined) updateData.assigned_to = body.assigned_to
     if (body.due_date !== undefined) updateData.due_date = body.due_date
 
-    // Handle completion
+    // Handle completion - completed subtasks cannot be uncompleted
     if (body.is_completed !== undefined) {
+      // Prevent uncompleting - this action is irreversible
+      if (body.is_completed === false && existingSubtask.is_completed === true) {
+        return NextResponse.json(
+          { error: 'Cannot undo completion. This action is irreversible.' },
+          { status: 400 }
+        )
+      }
+      
       updateData.is_completed = body.is_completed
       if (body.is_completed) {
         updateData.completed_at = new Date().toISOString()
         updateData.completed_by = user.id
         updateData.completion_comment = body.completion_comment || null
-      } else {
-        updateData.completed_at = null
-        updateData.completed_by = null
-        updateData.completion_comment = null
       }
     }
 
@@ -220,6 +293,23 @@ export async function DELETE(
 
     if (!existingSubtask) {
       return NextResponse.json({ error: 'Subtask not found' }, { status: 404 })
+    }
+
+    // Get task to check permissions
+    const { data: task } = await supabaseAdmin
+      .from('tasks')
+      .select('id, created_by')
+      .eq('id', taskId)
+      .single()
+
+    if (!task) {
+      return NextResponse.json({ error: 'Task not found' }, { status: 404 })
+    }
+
+    // Check permission to manage subtasks
+    const hasPermission = await canManageSubtasks(user.id, taskId, task)
+    if (!hasPermission) {
+      return NextResponse.json({ error: 'You do not have permission to manage subtasks for this task' }, { status: 403 })
     }
 
     const { error } = await supabaseAdmin

@@ -6,6 +6,7 @@ import {
     Trash2,
     Edit2,
     Check,
+    CheckCircle2,
     Loader2,
     User,
     Clock,
@@ -38,6 +39,7 @@ interface TaskSubtasksCardProps {
     users: User[]
     canEditTask: boolean
     currentUserId: string
+    currentUserRole: string
     isAddingSubtask: boolean
     newSubtask: string
     newSubtaskDueDate?: Date
@@ -85,6 +87,7 @@ export function TaskSubtasksCard({
     users,
     canEditTask,
     currentUserId,
+    currentUserRole,
     isAddingSubtask,
     newSubtask,
     newSubtaskDueDate,
@@ -106,6 +109,7 @@ export function TaskSubtasksCard({
     onCancelSubtaskEdit,
     onDeleteSubtask,
 }: TaskSubtasksCardProps) {
+    const isTeamMember = currentUserRole === 'team_member'
     return (
         <Card className="border-2 border-primary/20">
             <CardHeader className="py-4 px-5 bg-primary/5">
@@ -116,14 +120,17 @@ export function TaskSubtasksCard({
                             {completedSubtasks}/{subtasks.length}
                         </Badge>
                     </div>
-                    <Button
-                        variant="default"
-                        size="sm"
-                        onClick={onToggleAddSubtask}
-                    >
-                        <Plus className="w-4 h-4 mr-1.5" />
-                        Add Subtask
-                    </Button>
+                    {/* Only show Add Subtask button if user can edit */}
+                    {canEditTask && (
+                        <Button
+                            variant="default"
+                            size="sm"
+                            onClick={onToggleAddSubtask}
+                        >
+                            <Plus className="w-4 h-4 mr-1.5" />
+                            Add Subtask
+                        </Button>
+                    )}
                 </div>
                 {/* Progress bar */}
                 <div className="mt-3 h-2 w-full bg-muted rounded-full overflow-hidden">
@@ -231,18 +238,31 @@ export function TaskSubtasksCard({
                                     editingSubtask?.id === subtask.id && "ring-2 ring-primary/30"
                                 )}
                             >
-                                {/* Large Checkbox */}
-                                <button
-                                    onClick={() => onSubtaskComplete(subtask)}
-                                    className={cn(
-                                        "mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all",
-                                        subtask.completed
-                                            ? "bg-primary border-primary text-primary-foreground"
-                                            : "border-muted-foreground/40 hover:border-primary hover:bg-primary/10",
-                                    )}
-                                >
-                                    {subtask.completed && <Check className="w-4 h-4" strokeWidth={3} />}
-                                </button>
+                                {/* Large Checkbox - Team members can only complete their own assigned subtasks */}
+                                {(canEditTask || subtask.assigned_to === currentUserId) ? (
+                                    <button
+                                        onClick={() => onSubtaskComplete(subtask)}
+                                        className={cn(
+                                            "mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all",
+                                            subtask.completed
+                                                ? "bg-primary border-primary text-primary-foreground"
+                                                : "border-muted-foreground/40 hover:border-primary hover:bg-primary/10",
+                                        )}
+                                    >
+                                        {subtask.completed && <Check className="w-4 h-4" strokeWidth={3} />}
+                                    </button>
+                                ) : (
+                                    <div
+                                        className={cn(
+                                            "mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0",
+                                            subtask.completed
+                                                ? "bg-primary border-primary text-primary-foreground"
+                                                : "border-muted-foreground/20",
+                                        )}
+                                    >
+                                        {subtask.completed && <Check className="w-4 h-4" strokeWidth={3} />}
+                                    </div>
+                                )}
 
                                 {editingSubtask?.id === subtask.id ? (
                                     <div className="flex-1 space-y-2">
@@ -319,23 +339,32 @@ export function TaskSubtasksCard({
                                                         <span>{subtask.assignedTo}</span>
                                                     </div>
                                                 )}
-                                                {subtask.dueDate && (
+                                                {subtask.dueDate && !subtask.completed && (
                                                     <div className={cn(
                                                         "flex items-center gap-1 text-xs",
-                                                        statusInfo.status === "delayed" && !subtask.completed ? "text-destructive font-medium" : "text-muted-foreground"
+                                                        statusInfo.status === "delayed" ? "text-destructive font-medium" : "text-muted-foreground"
                                                     )}>
                                                         <CalendarIcon className="w-3 h-3" />
-                                                        <span>{format(new Date(subtask.dueDate), "MMM d")}</span>
+                                                        <span>Due: {format(new Date(subtask.dueDate), "MMM d")}</span>
+                                                    </div>
+                                                )}
+                                                {/* Show completed date for completed subtasks */}
+                                                {subtask.completed && subtask.completedAt && (
+                                                    <div className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+                                                        <CheckCircle2 className="w-3 h-3" />
+                                                        <span>Completed: {format(new Date(subtask.completedAt), "MMM d, yyyy")}</span>
                                                     </div>
                                                 )}
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            {(canEditTask || subtask.assigned_to === currentUserId) && (
+                                            {/* Edit button - only for users with edit rights */}
+                                            {canEditTask && (
                                                 <Button variant="ghost" size="icon" className="w-7 h-7" onClick={() => onEditSubtaskStart(subtask)}>
                                                     <Edit2 className="w-3.5 h-3.5" />
                                                 </Button>
                                             )}
+                                            {/* Delete button - only for users with edit task permission */}
                                             {canEditTask && (
                                                 <Button variant="ghost" size="icon" className="w-7 h-7 text-muted-foreground hover:text-destructive" onClick={() => onDeleteSubtask(subtask.id)}>
                                                     <Trash2 className="w-3.5 h-3.5" />
@@ -343,7 +372,8 @@ export function TaskSubtasksCard({
                                             )}
                                         </div>
                                     </>
-                                )}
+                                )
+                                }
                             </div>
                         )
                     })}
@@ -356,6 +386,6 @@ export function TaskSubtasksCard({
                     )}
                 </div>
             </CardContent>
-        </Card>
+        </Card >
     )
 }

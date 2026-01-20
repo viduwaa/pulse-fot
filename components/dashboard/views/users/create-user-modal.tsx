@@ -49,6 +49,7 @@ export function CreateUserModal({
     onSubmit,
     isLoading = false,
     isSuperAdmin,
+    isAdmin,
     isStaffAdmin,
     currentUserDepartment,
 }: CreateUserModalProps) {
@@ -159,7 +160,8 @@ export function CreateUserModal({
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {isSuperAdmin && <SelectItem value="admin">Admin</SelectItem>}
+                                        {(isSuperAdmin || isAdmin) && <SelectItem value="admin">Admin</SelectItem>}
+                                        {isSuperAdmin && <SelectItem value="staff_admin">Staff Admin</SelectItem>}
                                         <SelectItem value="project_leader">Project Leader</SelectItem>
                                         <SelectItem value="team_member">Team Member</SelectItem>
                                     </SelectContent>
@@ -227,25 +229,27 @@ export function CreateUserModal({
                                     className="h-9"
                                 />
                             </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="lecturerType" className="text-xs">
-                                    Lecturer Type
-                                </Label>
-                                <Select
-                                    value={formData.lecturerType}
-                                    onValueChange={(value: LecturerType) => onFormChange({ ...formData, lecturerType: value })}
-                                >
-                                    <SelectTrigger className="h-9">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="senior">Senior Lecturer</SelectItem>
-                                        <SelectItem value="junior">Junior Lecturer</SelectItem>
-                                        <SelectItem value="temporary">Temporary Lecturer</SelectItem>
-                                        <SelectItem value="demonstrator">Demonstrator</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
+                            {formData.role !== 'staff_admin' && (
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="lecturerType" className="text-xs">
+                                        Lecturer Type
+                                    </Label>
+                                    <Select
+                                        value={formData.lecturerType}
+                                        onValueChange={(value: LecturerType) => onFormChange({ ...formData, lecturerType: value })}
+                                    >
+                                        <SelectTrigger className="h-9">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="senior">Senior Lecturer</SelectItem>
+                                            <SelectItem value="junior">Junior Lecturer</SelectItem>
+                                            <SelectItem value="temporary">Temporary Lecturer</SelectItem>
+                                            <SelectItem value="demonstrator">Demonstrator</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
                         </div>
                     </div>
 

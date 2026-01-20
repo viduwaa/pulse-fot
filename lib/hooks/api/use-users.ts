@@ -47,6 +47,7 @@ interface UseUsersOptions {
   search?: string
   limit?: number
   offset?: number
+  teamLeaderId?: string
 }
 
 async function fetchUsers(options: UseUsersOptions = {}): Promise<UsersResponse> {
@@ -57,6 +58,7 @@ async function fetchUsers(options: UseUsersOptions = {}): Promise<UsersResponse>
   if (options.search) params.append('search', options.search)
   if (options.limit) params.append('limit', options.limit.toString())
   if (options.offset) params.append('offset', options.offset.toString())
+  if (options.teamLeaderId) params.append('team_leader_id', options.teamLeaderId)
 
   const url = `/api/users${params.toString() ? `?${params.toString()}` : ''}`
   const response = await fetch(url)
@@ -74,8 +76,8 @@ export function useUsers(options: UseUsersOptions = {}) {
 }
 
 // Convenience hook for active users (for dropdowns etc.)
-export function useActiveUsers() {
-  const query = useUsers({ status: 'active', limit: 100 })
+export function useActiveUsers(options: UseUsersOptions = {}) {
+  const query = useUsers({ status: 'active', limit: 500, ...options })
   return {
     ...query,
     data: query.data?.users ?? [],
@@ -134,5 +136,94 @@ export function useDeactivateUser() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] })
     },
+  })
+}
+
+// Create user data interface
+export interface CreateUserData {
+  firstName: string
+  lastName: string
+  email: string
+  role: string
+  departmentId: string
+  lecturerType?: string
+  phone?: string
+  employeeId?: string
+}
+
+// Create user mutation
+export function useCreateUser() {
+  const queryClient = useQueryClient()
+  
+  return useMutation({
+    mutationFn: async (data: CreateUserData) => {
+      const response = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      })
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to create user')
+      }
+      return response.json()
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+    },
+  })
+}
+
+// Activity log interface
+export interface UserActivity {
+  id: string
+  action: string
+  entity_type: string
+  entity_id: string
+  description: string
+  metadata?: Record<string, unknown>
+  created_at: string
+  task?: {
+    id: string
+    title: string
+  }
+}
+
+interface UserActivityResponse {
+  activities: UserActivity[]
+  total: number
+  hasMore: boolean
+}
+
+interface UseUserActivityOptions {
+  userId: string | null
+  limit?: number
+  offset?: number
+  search?: string
+}
+
+async function fetchUserActivity(options: UseUserActivityOptions): Promise<UserActivityResponse> {
+  if (!options.userId) {
+    return { activities: [], total: 0, hasMore: false }
+  }
+  
+  const params = new URLSearchParams()
+  if (options.limit) params.append('limit', options.limit.toString())
+  if (options.offset) params.append('offset', options.offset.toString())
+  if (options.search) params.append('search', options.search)
+
+  const url = `/api/users/${options.userId}/activity${params.toString() ? `?${params.toString()}` : ''}`
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new Error('Failed to fetch user activity')
+  }
+  return response.json()
+}
+
+export function useUserActivity(options: UseUserActivityOptions) {
+  return useQuery({
+    queryKey: ['userActivity', options.userId, options.limit, options.offset, options.search],
+    queryFn: () => fetchUserActivity(options),
+    enabled: !!options.userId,
   })
 }

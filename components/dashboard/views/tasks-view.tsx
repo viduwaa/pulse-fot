@@ -41,6 +41,7 @@ import { getTaskStatusColor } from "@/lib/types/task"
 import { format, isAfter } from "date-fns"
 import { useTasks } from "@/lib/hooks/api"
 import { useQueryClient } from "@tanstack/react-query"
+import { RefreshButton } from "@/components/ui/refresh-button"
 
 interface TasksViewProps {
   onTaskSelect: (taskId: string) => void
@@ -56,6 +57,7 @@ interface TaskData {
   due_date: string
   department?: { id: string; code: string; name: string }
   category?: { id: string; name: string; color?: string }
+  team?: { id: string; name: string }
   created_by_user?: { id: string; first_name: string; last_name: string; avatar_url?: string }
   assignees?: Array<{
     id: string
@@ -65,7 +67,7 @@ interface TaskData {
 }
 
 export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksViewProps) {
-  const { data: tasks = [], isLoading, error: tasksError } = useTasks()
+  const { data: tasks = [], isLoading, error: tasksError, refetch, isFetching } = useTasks()
   const queryClient = useQueryClient()
   const error = tasksError ? (tasksError instanceof Error ? tasksError.message : 'An error occurred') : null
 
@@ -200,12 +202,19 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
               Manage and track all tasks efficiently
             </p>
           </div>
-          {(currentUserRole === "admin" || currentUserRole === "super_admin") && (
-            <Button onClick={() => setIsCreateModalOpen(true)} className="gap-2">
-              <Plus className="w-4 h-4" />
-              New Task
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            <RefreshButton
+              onRefresh={refetch}
+              isRefreshing={isFetching}
+              tooltip="Refresh tasks"
+            />
+            {["admin", "super_admin", "project_leader"].includes(currentUserRole) && (
+              <Button onClick={() => setIsCreateModalOpen(true)} className="gap-2">
+                <Plus className="w-4 h-4" />
+                New Task
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Stats Tiles */}
@@ -257,23 +266,23 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
         </div>
 
         {/* Status Legend */}
-        <div className="flex items-center gap-6 mb-4 text-xs">
+        <div className="flex items-center gap-6 mb-4 text-sm">
           <span className="text-muted-foreground font-medium">Status:</span>
           <div className="flex items-center gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 text-destructive" />
-            <span className="text-muted-foreground">Overdue</span>
+            <div className="w-4 h-4 rounded-sm bg-red-500" />
+            <span className="text-foreground">Delayed</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <Timer className="w-3.5 h-3.5 text-warning" />
-            <span className="text-muted-foreground">Due Soon</span>
+            <div className="w-4 h-4 rounded-sm bg-orange-500" />
+            <span className="text-foreground">Near Deadline</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <Circle className="w-3.5 h-3.5 text-primary" />
-            <span className="text-muted-foreground">Ongoing</span>
+            <div className="w-4 h-4 rounded-sm bg-emerald-500" />
+            <span className="text-foreground">Ongoing</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-            <span className="text-muted-foreground">Completed</span>
+            <div className="w-4 h-4 rounded-sm bg-slate-500" />
+            <span className="text-foreground">Completed</span>
           </div>
         </div>
 
@@ -316,7 +325,7 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Depts</SelectItem>
-                <SelectItem value="IT">IT</SelectItem>
+                <SelectItem value="ITT">ITT</SelectItem>
                 <SelectItem value="BPT">BPT</SelectItem>
                 <SelectItem value="MTT">MTT</SelectItem>
                 <SelectItem value="EET">EET</SelectItem>
@@ -417,9 +426,19 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
 
                 {/* Deadline */}
                 <div className="col-span-2">
-                  <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <Calendar className="w-3.5 h-3.5" />
-                    <span>{task.formattedDeadline}</span>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>{task.formattedDeadline}</span>
+                    </div>
+                    {task.team && (
+                      <div className="flex items-center gap-1.5">
+                        <Users className="w-3 h-3 text-indigo-500" />
+                        <span className="text-[10px] font-medium text-indigo-500 truncate max-w-[100px]">
+                          {task.team.name}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -493,8 +512,12 @@ export function TasksView({ onTaskSelect, currentUserRole = "admin" }: TasksView
                       <DropdownMenuItem onClick={() => onTaskSelect(task.id)}>
                         View Details
                       </DropdownMenuItem>
-                      <DropdownMenuItem>Edit Task</DropdownMenuItem>
-                      <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+                      {["admin", "super_admin", "project_leader"].includes(currentUserRole) && (
+                        <>
+                          <DropdownMenuItem>Edit Task</DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+                        </>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>

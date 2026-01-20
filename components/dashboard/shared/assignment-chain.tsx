@@ -63,7 +63,10 @@ function AssignmentNode({
           )}
 
           {/* Avatar */}
-          <Avatar className="w-10 h-10 border-2 border-background">
+          <Avatar className={cn(
+            "w-10 h-10 border-2",
+            assignment.isCreator ? "border-primary bg-primary/10" : "border-background"
+          )}>
             <AvatarFallback className="text-sm font-medium">
               {assignment.userName
                 .split(" ")
@@ -76,12 +79,17 @@ function AssignmentNode({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-semibold">{assignment.userName}</span>
+              {assignment.isCreator && (
+                <Badge className="text-[10px] bg-primary/20 text-primary border-primary/30">
+                  Creator
+                </Badge>
+              )}
               <Badge variant="outline" className="text-[10px]">
-                {ROLE_INFO[assignment.userRole].label}
+                {ROLE_INFO[assignment.userRole]?.label || assignment.userRole}
               </Badge>
               {assignment.lecturerType && (
-                <Badge variant="secondary" className={cn("text-[10px]", LECTURER_TYPES[assignment.lecturerType].color)}>
-                  {LECTURER_TYPES[assignment.lecturerType].label}
+                <Badge variant="secondary" className={cn("text-[10px]", LECTURER_TYPES[assignment.lecturerType]?.color)}>
+                  {LECTURER_TYPES[assignment.lecturerType]?.label || assignment.lecturerType}
                 </Badge>
               )}
               <Badge variant="outline" className="text-[10px]">
@@ -93,7 +101,7 @@ function AssignmentNode({
             <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
               <div className="flex items-center gap-1">
                 <Calendar className="w-3 h-3" />
-                <span>Assigned: {formatDate(assignment.assignedAt)}</span>
+                <span>{assignment.isCreator ? 'Created' : 'Assigned'}: {formatDate(assignment.assignedAt)}</span>
               </div>
               {assignment.completedAt && (
                 <div className="flex items-center gap-1 text-emerald-600">

@@ -28,7 +28,7 @@ export function useAuth(): AuthState {
     user: {
       id: "1",
       role: "super_admin",
-      department: "IT",
+      department: "ITT",
     },
     isLoading: false,
   }

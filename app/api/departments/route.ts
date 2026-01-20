@@ -130,12 +130,53 @@ export async function PATCH(request: NextRequest) {
     const updateData: Record<string, unknown> = {}
     if (body.name !== undefined) updateData.name = body.name
     if (body.full_name !== undefined) updateData.full_name = body.full_name
-    if (body.head_id !== undefined) updateData.head_id = body.head_id
     if (body.color !== undefined) updateData.color = body.color
     if (body.icon !== undefined) updateData.icon = body.icon
     if (body.email !== undefined) updateData.email = body.email
     if (body.phone !== undefined) updateData.phone = body.phone
     if (body.location !== undefined) updateData.location = body.location
+
+    // Handle head_id change and role updates
+    if (body.head_id !== undefined) {
+      // Get current department state to find old head
+      const { data: currentDept } = await supabaseAdmin
+        .from('departments')
+        .select('head_id')
+        .eq('id', body.id)
+        .single()
+
+      const oldHeadId = currentDept?.head_id
+      const newHeadId = body.head_id
+
+      if (newHeadId !== oldHeadId) {
+        // 1. If there was an old head, revert their role if they aren't head of another dept
+        if (oldHeadId) {
+          // Check if they head any OTHER department
+          const { data: otherDepts } = await supabaseAdmin
+            .from('departments')
+            .select('id')
+            .eq('head_id', oldHeadId)
+            .neq('id', body.id)
+
+          if (!otherDepts || otherDepts.length === 0) {
+            await supabaseAdmin
+              .from('users')
+              .update({ role: 'team_member' })
+              .eq('id', oldHeadId)
+          }
+        }
+
+        // 2. Promote new head to admin role (if they exist)
+        if (newHeadId) {
+          await supabaseAdmin
+            .from('users')
+            .update({ role: 'admin' })
+            .eq('id', newHeadId)
+        }
+
+        updateData.head_id = newHeadId
+      }
+    }
 
     const { data: department, error } = await supabaseAdmin
       .from('departments')
@@ -155,6 +196,51 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json(department)
   } catch (error) {
     console.error('Department PATCH error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+// DELETE /api/departments - Delete a department (super_admin only)
+export async function DELETE(request: NextRequest) {
+  try {
+    const supabase = await createClient()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const { data: profile } = await supabase
+      .from('users')
+      .select('role')
+      .eq('id', user.id)
+      .single()
+
+    if (!profile || profile.role !== 'super_admin') {
+      return NextResponse.json({ error: 'Forbidden - Super Admin only' }, { status: 403 })
+    }
+
+    const { searchParams } = new URL(request.url)
+    const id = searchParams.get('id')
+    
+    if (!id) {
+      return NextResponse.json({ error: 'Missing department ID' }, { status: 400 })
+    }
+
+    // Soft delete
+    const { error } = await supabaseAdmin
+      .from('departments')
+      .update({ is_active: false })
+      .eq('id', id)
+
+    if (error) {
+      console.error('Department delete error:', error)
+      return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+
+    return NextResponse.json({ success: true })
+  } catch (error) {
+    console.error('Department DELETE error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

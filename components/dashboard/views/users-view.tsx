@@ -1,6 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useMemo } from "react"
+import { formatDistanceToNow } from "date-fns"
+import { useUserActivity, useUsers, useCreateUser, type User } from "@/lib/hooks/api/use-users"
+import { useDepartments } from "@/lib/hooks/api/use-departments"
 import {
   Plus,
   Search,
@@ -10,7 +13,6 @@ import {
   Eye,
   Users,
   CheckCircle2,
-  KeyRound,
   AlertTriangle,
   TrendingUp,
   TrendingDown,
@@ -78,164 +80,49 @@ interface UsersViewProps {
   currentUserDepartment?: Department
 }
 
-const mockUsers = [
-  {
-    id: "1",
-    name: "Dr. Kamal Perera",
-    email: "kamal@tec.rjt.ac.lk",
-    role: "admin" as UserRole,
-    department: "IT" as Department,
-    lecturerType: "senior" as LecturerType,
-    status: "active",
-    activeTasks: 8,
-    completedTasks: 15,
-    overdueTasks: 1,
-    lastActive: "2025-01-08T10:30:00",
-    joinedDate: "2020-03-15",
-    projectCompletionRate: 85,
-    lateClockIns: 3,
-    activeProjects: [
-      { id: "p1", name: "Website Redesign", status: "on-track" as const, progress: 75 },
-      { id: "p2", name: "API Integration", status: "at-risk" as const, progress: 45 },
-      { id: "p3", name: "Mobile App", status: "on-track" as const, progress: 90 },
-    ],
-  },
-  {
-    id: "2",
-    name: "Dr. Nimal Silva",
-    email: "nimal@tec.rjt.ac.lk",
-    role: "project_leader" as UserRole,
-    department: "IT" as Department,
-    lecturerType: "senior" as LecturerType,
-    status: "active",
-    activeTasks: 5,
-    completedTasks: 22,
-    overdueTasks: 0,
-    lastActive: "2025-01-08T09:15:00",
-    joinedDate: "2019-06-20",
-    projectCompletionRate: 95,
-    lateClockIns: 1,
-    activeProjects: [
-      { id: "p4", name: "Database Migration", status: "on-track" as const, progress: 80 },
-      { id: "p5", name: "Security Audit", status: "on-track" as const, progress: 65 },
-    ],
-  },
-  {
-    id: "3",
-    name: "Ms. Kumari Fernando",
-    email: "kumari@tec.rjt.ac.lk",
-    role: "team_member" as UserRole,
-    department: "IT" as Department,
-    lecturerType: "junior" as LecturerType,
-    status: "active",
-    activeTasks: 3,
-    completedTasks: 8,
-    overdueTasks: 2,
-    lastActive: "2025-01-07T16:45:00",
-    joinedDate: "2022-01-10",
-    projectCompletionRate: 65,
-    lateClockIns: 8,
-    activeProjects: [
-      { id: "p6", name: "Student Portal", status: "at-risk" as const, progress: 40 },
-      { id: "p7", name: "Backend Development", status: "at-risk" as const, progress: 30 },
-    ],
-  },
-  {
-    id: "4",
-    name: "Mr. Saman Jayasinghe",
-    email: "saman@tec.rjt.ac.lk",
-    role: "team_member" as UserRole,
-    department: "IT" as Department,
-    lecturerType: "temporary" as LecturerType,
-    status: "inactive",
-    activeTasks: 0,
-    completedTasks: 5,
-    overdueTasks: 0,
-    lastActive: "2024-12-20T14:00:00",
-    joinedDate: "2023-09-01",
-    projectCompletionRate: 100,
-    lateClockIns: 0,
-    activeProjects: [],
-  },
-  {
-    id: "5",
-    name: "Prof. Bandara Rathnayake",
-    email: "bandara@tec.rjt.ac.lk",
-    role: "admin" as UserRole,
-    department: "EET" as Department,
-    lecturerType: "senior" as LecturerType,
-    status: "active",
-    activeTasks: 6,
-    completedTasks: 18,
-    overdueTasks: 0,
-    lastActive: "2025-01-08T11:00:00",
-    joinedDate: "2015-08-01",
-    projectCompletionRate: 92,
-    lateClockIns: 2,
-    activeProjects: [
-      { id: "p8", name: "Lab Equipment Upgrade", status: "on-track" as const, progress: 70 },
-      { id: "p9", name: "Research Initiative", status: "on-track" as const, progress: 55 },
-      { id: "p10", name: "Industry Partnership", status: "on-track" as const, progress: 85 },
-    ],
-  },
-  {
-    id: "6",
-    name: "Dr. Chamari Wijesinghe",
-    email: "chamari@tec.rjt.ac.lk",
-    role: "project_leader" as UserRole,
-    department: "BPT" as Department,
-    lecturerType: "senior" as LecturerType,
-    status: "active",
-    activeTasks: 4,
-    completedTasks: 12,
-    overdueTasks: 1,
-    lastActive: "2025-01-08T08:30:00",
-    joinedDate: "2018-02-15",
-    projectCompletionRate: 78,
-    lateClockIns: 5,
-    activeProjects: [
-      { id: "p11", name: "Biotech Research", status: "at-risk" as const, progress: 50 },
-      { id: "p12", name: "Lab Documentation", status: "on-track" as const, progress: 75 },
-    ],
-  },
-  {
-    id: "7",
-    name: "Mr. Ruwan Dissanayake",
-    email: "ruwan@tec.rjt.ac.lk",
-    role: "team_member" as UserRole,
-    department: "FDT" as Department,
-    lecturerType: "demonstrator" as LecturerType,
-    status: "active",
-    activeTasks: 2,
-    completedTasks: 4,
-    overdueTasks: 0,
-    lastActive: "2025-01-08T07:45:00",
-    joinedDate: "2024-01-15",
-    projectCompletionRate: 88,
-    lateClockIns: 4,
-    activeProjects: [{ id: "p13", name: "Food Safety Program", status: "on-track" as const, progress: 60 }],
-  },
-  {
-    id: "8",
-    name: "Dr. Lakmal Gunasekara",
-    email: "lakmal@tec.rjt.ac.lk",
-    role: "admin" as UserRole,
-    department: "MTT" as Department,
-    lecturerType: "senior" as LecturerType,
-    status: "active",
-    activeTasks: 7,
-    completedTasks: 20,
-    overdueTasks: 0,
-    lastActive: "2025-01-08T10:00:00",
-    joinedDate: "2016-05-20",
-    projectCompletionRate: 98,
-    lateClockIns: 0,
-    activeProjects: [
-      { id: "p14", name: "Material Testing", status: "on-track" as const, progress: 95 },
-      { id: "p15", name: "Quality Control", status: "on-track" as const, progress: 88 },
-    ],
-  },
-]
+
+// Type for mapped user data used in the UI
+interface MappedUser {
+  id: string
+  name: string
+  email: string
+  role: UserRole
+  department: Department
+  lecturerType: LecturerType
+  status: string
+  activeTasks: number
+  completedTasks: number
+  overdueTasks: number
+  lastActive: string
+  joinedDate: string
+  projectCompletionRate: number
+  lateClockIns: number
+  activeProjects: Array<{ id: string; name: string; status: "on-track" | "at-risk"; progress: number }>
+}
+
+// Map backend user to UI format
+function mapUserToUI(user: User): MappedUser {
+  return {
+    id: user.id,
+    name: user.full_name || `${user.first_name} ${user.last_name}`,
+    email: user.email,
+    role: (user.role || "team_member") as UserRole,
+    department: (user.department?.code || "ITT") as Department,
+    lecturerType: (user.lecturer_type || "junior") as LecturerType,
+    status: user.is_active ? "active" : "inactive",
+    activeTasks: user.active_tasks || 0,
+    completedTasks: user.completed_tasks || 0,
+    overdueTasks: user.overdue_tasks || 0,
+    lastActive: user.created_at || new Date().toISOString(),
+    joinedDate: user.created_at?.split("T")[0] || new Date().toISOString().split("T")[0],
+    projectCompletionRate: user.completed_tasks && (user.completed_tasks + (user.active_tasks || 0)) > 0
+      ? Math.round((user.completed_tasks / (user.completed_tasks + (user.active_tasks || 0))) * 100)
+      : 0,
+    lateClockIns: 0, // Not tracked in backend yet
+    activeProjects: [], // Not fetched from backend yet
+  }
+}
+
 
 const getPerformanceColor = (rate: number) => {
   if (rate >= 85) return { bg: "bg-emerald-500/10", text: "text-emerald-600", border: "border-emerald-500" }
@@ -247,6 +134,91 @@ const getLatenessColor = (count: number) => {
   if (count === 0) return { bg: "bg-emerald-500/10", text: "text-emerald-600", badge: "bg-emerald-500" }
   if (count <= 3) return { bg: "bg-amber-500/10", text: "text-amber-600", badge: "bg-amber-500" }
   return { bg: "bg-red-500/10", text: "text-red-600", badge: "bg-red-500" }
+}
+
+// Activity log content component
+function ActivityLogContent({ userId }: { userId: string }) {
+  const { data, isLoading, error } = useUserActivity({ userId, limit: 15 })
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Activity className="w-5 h-5" />
+            Recent Activity
+          </CardTitle>
+          <CardDescription>Loading...</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4 animate-pulse">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="flex gap-3">
+                <div className="w-2 h-2 rounded-full bg-muted mt-2" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 bg-muted rounded w-3/4" />
+                  <div className="h-3 bg-muted rounded w-1/4" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (error) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Activity className="w-5 h-5" />
+            Recent Activity
+          </CardTitle>
+          <CardDescription>Failed to load activity</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground">Unable to fetch activity logs.</p>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  const activities = data?.activities || []
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg flex items-center gap-2">
+          <Activity className="w-5 h-5" />
+          Recent Activity
+        </CardTitle>
+        <CardDescription>Latest actions and updates</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {activities.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">
+            <Activity className="w-12 h-12 mx-auto mb-2 opacity-50" />
+            <p>No activity recorded yet</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {activities.map((activity) => (
+              <div key={activity.id} className="flex gap-3">
+                <div className="w-2 h-2 rounded-full bg-primary mt-2 shrink-0" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium">{activity.description}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDistanceToNow(new Date(activity.created_at), { addSuffix: true })}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
 }
 
 export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewProps) {
@@ -261,10 +233,9 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [isRoleDialogOpen, setIsRoleDialogOpen] = useState(false)
-  const [isPermissionDialogOpen, setIsPermissionDialogOpen] = useState(false)
   const [isUserPanelOpen, setIsUserPanelOpen] = useState(false) // New state for user panel
   const [isDeactivateDialogOpen, setIsDeactivateDialogOpen] = useState(false)
-  const [selectedUser, setSelectedUser] = useState<(typeof mockUsers)[0] | null>(null)
+  const [selectedUser, setSelectedUser] = useState<MappedUser | null>(null)
 
   const [newUser, setNewUser] = useState({
     name: "",
@@ -272,7 +243,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
     phone: "",
     address: "",
     role: "team_member" as UserRole, // Default changed to team_member
-    department: currentUserDepartment || ("IT" as Department),
+    department: currentUserDepartment || ("ITT" as Department),
     lecturerType: "junior" as LecturerType,
     employeeId: "",
     joinDate: new Date().toISOString().split("T")[0],
@@ -284,7 +255,6 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
   })
 
   const [newRole, setNewRole] = useState<UserRole>("team_member") // Default changed to team_member
-  const [customPermissions, setCustomPermissions] = useState<Record<string, boolean | string>>({})
 
   const roleInfo = ROLE_INFO[currentUserRole]
   if (!roleInfo) {
@@ -296,11 +266,31 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
   const isAdmin = roleInfo.isAdmin
   const isStaffAdmin = roleInfo.isStaffAdmin // New role check
 
+  // Fetch users from the backend
+  const { data: usersData, isLoading: isLoadingUsers, error: usersError } = useUsers({
+    status: statusFilter === "all" ? undefined : statusFilter as "active" | "inactive",
+    role: roleFilter === "all" ? undefined : roleFilter,
+    search: searchQuery || undefined,
+    limit: 100,
+  })
+
+  // Create user mutation
+  const createUserMutation = useCreateUser()
+
+  // Fetch departments for user creation
+  const { data: departments } = useDepartments()
+
+  // Map backend users to UI format
+  const mappedUsers = useMemo(() => {
+    if (!usersData?.users) return []
+    return usersData.users.map(mapUserToUI)
+  }, [usersData])
+
   const visibleUsers = isSuperAdmin
-    ? mockUsers
+    ? mappedUsers
     : isAdmin || isStaffAdmin
-      ? mockUsers.filter((u) => u.department === currentUserDepartment)
-      : mockUsers.filter((u) => u.role === currentUserRole) // Restrict to current user's role if not admin
+      ? mappedUsers.filter((u) => u.department === currentUserDepartment)
+      : mappedUsers.filter((u) => u.role === currentUserRole) // Restrict to current user's role if not admin
 
   const filteredUsers = visibleUsers.filter((user) => {
     const matchesSearch =
@@ -337,7 +327,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
     // Removed "Team Member" as it was redundant with "Project Leader" in terms of count
   ]
 
-  const handleCreateUser = () => {
+  const handleCreateUser = async () => {
     if (!newUser.name || !newUser.email || !newUser.employeeId) {
       toast({
         title: "Missing Information",
@@ -358,27 +348,63 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
       return
     }
 
-    toast({
-      title: "Account Created Successfully",
-      description: `Account for ${newUser.name} (${newUser.employeeId}) has been created. Login credentials have been sent to ${newUser.email}.`,
-    })
+    // Find department ID from code
+    const department = departments?.find(d => d.code === newUser.department)
+    if (!department) {
+      toast({
+        title: "Invalid Department",
+        description: "Please select a valid department.",
+        variant: "destructive",
+      })
+      return
+    }
 
-    setIsCreateModalOpen(false)
-    setNewUser({
-      name: "",
-      email: "",
-      phone: "",
-      address: "",
-      role: "team_member", // Reset to default
-      department: currentUserDepartment || "IT",
-      lecturerType: "junior",
-      employeeId: "",
-      joinDate: new Date().toISOString().split("T")[0],
-      qualifications: "",
-      specialization: "",
-      notes: "",
-      status: "active", // Reset status
-    })
+    // Split name into first and last name
+    const nameParts = newUser.name.trim().split(' ')
+    const firstName = nameParts[0] || ''
+    const lastName = nameParts.slice(1).join(' ') || ''
+
+    try {
+      await createUserMutation.mutateAsync({
+        firstName,
+        lastName,
+        email: newUser.email,
+        role: newUser.role,
+        departmentId: department.id,
+        lecturerType: newUser.lecturerType,
+        phone: newUser.phone || undefined,
+        employeeId: newUser.employeeId,
+      })
+
+      toast({
+        title: "Account Created Successfully",
+        description: `Account for ${newUser.name} (${newUser.employeeId}) has been created. Login credentials have been sent to ${newUser.email}.`,
+      })
+
+      setIsCreateModalOpen(false)
+      setNewUser({
+        name: "",
+        email: "",
+        phone: "",
+        address: "",
+        role: "team_member",
+        department: currentUserDepartment || "ITT",
+        lecturerType: "junior",
+        employeeId: "",
+        joinDate: new Date().toISOString().split("T")[0],
+        qualifications: "",
+        specialization: "",
+        notes: "",
+        status: "active",
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to create account'
+      toast({
+        title: "Account Creation Failed",
+        description: errorMessage,
+        variant: "destructive",
+      })
+    }
   }
 
   const handleChangeRole = () => {
@@ -405,41 +431,21 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
     setSelectedUser(null)
   }
 
-  const openRoleDialog = (user: (typeof mockUsers)[0]) => {
+  const openRoleDialog = (user: MappedUser) => {
     setSelectedUser(user)
     setNewRole(user.role)
     setIsRoleDialogOpen(true)
   }
 
   // Modified to open the user panel instead of a simple dialog
-  const openUserPanel = (user: (typeof mockUsers)[0]) => {
+  const openUserPanel = (user: MappedUser) => {
     setSelectedUser(user)
     setIsUserPanelOpen(true)
   }
 
-  const openDeactivateDialog = (user: (typeof mockUsers)[0]) => {
+  const openDeactivateDialog = (user: MappedUser) => {
     setSelectedUser(user)
     setIsDeactivateDialogOpen(true)
-  }
-
-  const openPermissionDialog = (user: (typeof mockUsers)[0]) => {
-    setSelectedUser(user)
-    const roleInfo = ROLE_INFO[user.role]
-
-    // Guard against undefined roleInfo
-    if (!roleInfo) {
-      console.error(`[v0] Invalid user role: ${user.role}`)
-      return
-    }
-
-    setCustomPermissions({
-      canCreateUsers: roleInfo.canCreateUsers,
-      canManageRoles: roleInfo.canManageRoles !== "none",
-      canAssignTasks: roleInfo.canAssignTasks !== "none",
-      canViewProjects: roleInfo.canViewProjects !== "none",
-      canManageUsers: roleInfo.canManageUsers !== "none",
-    })
-    setIsPermissionDialogOpen(true)
   }
 
   const handleOpenCreateModal = () => {
@@ -467,7 +473,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
         phone: "",
         address: "",
         role: "team_member",
-        department: currentUserDepartment || "IT",
+        department: currentUserDepartment || "ITT",
         lecturerType: "junior",
         employeeId: "",
         joinDate: new Date().toISOString().split("T")[0],
@@ -486,7 +492,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
       <div className="flex items-center justify-between">
         <div>
           {/* Updated header title and description */}
-          <h1 className="text-2xl font-semibold text-foreground font-[family-name:var(--font-display)]">
+          <h1 className="text-2xl font-semibold text-foreground font-display">
             User Performance Dashboard
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -539,6 +545,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
               <SelectContent>
                 <SelectItem value="all">All Roles</SelectItem>
                 <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="staff_admin">Staff Admin</SelectItem>
                 <SelectItem value="project_leader">Project Leader</SelectItem>
                 <SelectItem value="team_member">Team Member</SelectItem>
               </SelectContent>
@@ -614,13 +621,13 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                 onClick={() => openUserPanel(user)}
               >
                 {/* Background gradient overlay */}
-                <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                <div className="absolute inset-0 bg-linear-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                 <CardContent className="p-6 relative">
                   <div className="flex items-start gap-4">
                     {/* User Avatar */}
                     <Avatar className="h-16 w-16 border-2 border-primary/20">
-                      <AvatarFallback className="text-lg font-semibold bg-gradient-to-br from-primary/20 to-primary/10">
+                      <AvatarFallback className="text-lg font-semibold bg-linear-to-br from-primary/20 to-primary/10">
                         {user.name
                           .split(" ")
                           .map((n) => n[0])
@@ -638,12 +645,14 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                             <Badge variant="outline" className="text-xs">
                               {ROLE_INFO[user.role]?.label || user.role}
                             </Badge>
-                            <Badge
-                              variant="secondary"
-                              className={`text-xs ${LECTURER_TYPES[user.lecturerType]?.color || ""}`}
-                            >
-                              {LECTURER_TYPES[user.lecturerType]?.label || user.lecturerType}
-                            </Badge>
+                            {user.role !== 'staff_admin' && user.lecturerType && (
+                              <Badge
+                                variant="secondary"
+                                className={`text-xs ${LECTURER_TYPES[user.lecturerType]?.color || ""}`}
+                              >
+                                {LECTURER_TYPES[user.lecturerType]?.label || user.lecturerType}
+                              </Badge>
+                            )}
                             <Badge
                               variant="outline"
                               className="text-xs"
@@ -666,15 +675,11 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                               <Eye className="w-4 h-4 mr-2" />
                               View Details
                             </DropdownMenuItem>
-                            {(isAdmin || isSuperAdmin || isStaffAdmin) && ( // Show actions only to authorized roles
+                            {(isAdmin || isSuperAdmin) && ( // Staff admin cannot change role or deactivate
                               <>
                                 <DropdownMenuItem onClick={() => openRoleDialog(user)}>
                                   <Shield className="w-4 h-4 mr-2" />
                                   Change Role
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => openPermissionDialog(user)}>
-                                  <KeyRound className="w-4 h-4 mr-2" />
-                                  Manage Permissions
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={() => openDeactivateDialog(user)}>
@@ -852,12 +857,14 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                           <Badge variant="outline" className="w-fit text-xs">
                             {ROLE_INFO[user.role]?.label}
                           </Badge>
-                          <Badge
-                            variant="secondary"
-                            className={`w-fit text-xs ${LECTURER_TYPES[user.lecturerType]?.color}`}
-                          >
-                            {LECTURER_TYPES[user.lecturerType]?.label}
-                          </Badge>
+                          {user.role !== 'staff_admin' && user.lecturerType && (
+                            <Badge
+                              variant="secondary"
+                              className={`w-fit text-xs ${LECTURER_TYPES[user.lecturerType]?.color}`}
+                            >
+                              {LECTURER_TYPES[user.lecturerType]?.label}
+                            </Badge>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -912,7 +919,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                               <Eye className="w-4 h-4 mr-2" />
                               View Details
                             </DropdownMenuItem>
-                            {(isAdmin || isSuperAdmin || isStaffAdmin) && ( // Show actions only to authorized roles
+                            {(isAdmin || isSuperAdmin) && ( // Staff admin cannot change role or deactivate
                               <>
                                 <DropdownMenuItem
                                   onClick={(e) => {
@@ -1056,7 +1063,8 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {(isAdmin || isSuperAdmin || isStaffAdmin) && <SelectItem value="admin">Admin</SelectItem>}
+                      {(isAdmin || isSuperAdmin) && <SelectItem value="admin">Admin</SelectItem>}
+                      {isSuperAdmin && <SelectItem value="staff_admin">Staff Admin</SelectItem>}
                       <SelectItem value="project_leader">Project Leader</SelectItem>
                       <SelectItem value="team_member">Team Member</SelectItem>
                     </SelectContent>
@@ -1099,23 +1107,25 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                     </p>
                   )}
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="lecturerType">Lecturer Type</Label>
-                  <Select
-                    value={newUser.lecturerType}
-                    onValueChange={(value: LecturerType) => setNewUser({ ...newUser, lecturerType: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="senior">Senior Lecturer</SelectItem>
-                      <SelectItem value="junior">Junior Lecturer</SelectItem>
-                      <SelectItem value="temporary">Temporary Lecturer</SelectItem>
-                      <SelectItem value="demonstrator">Demonstrator</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                {newUser.role !== 'staff_admin' && (
+                  <div className="grid gap-2">
+                    <Label htmlFor="lecturerType">Lecturer Type</Label>
+                    <Select
+                      value={newUser.lecturerType}
+                      onValueChange={(value: LecturerType) => setNewUser({ ...newUser, lecturerType: value })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="senior">Senior Lecturer</SelectItem>
+                        <SelectItem value="junior">Junior Lecturer</SelectItem>
+                        <SelectItem value="temporary">Temporary Lecturer</SelectItem>
+                        <SelectItem value="demonstrator">Demonstrator</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
             </TabsContent>
 
@@ -1173,7 +1183,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-4">
                     <Avatar className="h-20 w-20 border-4 border-primary/20">
-                      <AvatarFallback className="text-2xl font-semibold bg-gradient-to-br from-primary/20 to-primary/10">
+                      <AvatarFallback className="text-2xl font-semibold bg-linear-to-br from-primary/20 to-primary/10">
                         {selectedUser.name
                           .split(" ")
                           .map((n) => n[0])
@@ -1438,54 +1448,14 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                   </TabsContent>
 
                   <TabsContent value="activity" className="space-y-4 mt-4">
-                    <Card>
-                      <CardHeader>
-                        <CardTitle className="text-lg flex items-center gap-2">
-                          <Activity className="w-5 h-5" />
-                          Recent Activity
-                        </CardTitle>
-                        <CardDescription>Latest actions and updates</CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="space-y-4">
-                          <div className="flex gap-3">
-                            <div className="w-2 h-2 rounded-full bg-primary mt-2" />
-                            <div className="flex-1">
-                              <p className="text-sm font-medium">Completed task "Website Redesign Review"</p>
-                              <p className="text-xs text-muted-foreground">2 hours ago</p>
-                            </div>
-                          </div>
-                          <div className="flex gap-3">
-                            <div className="w-2 h-2 rounded-full bg-primary mt-2" />
-                            <div className="flex-1">
-                              <p className="text-sm font-medium">Updated project status to "In Progress"</p>
-                              <p className="text-xs text-muted-foreground">5 hours ago</p>
-                            </div>
-                          </div>
-                          <div className="flex gap-3">
-                            <div className="w-2 h-2 rounded-full bg-muted-foreground mt-2" />
-                            <div className="flex-1">
-                              <p className="text-sm font-medium">Commented on "API Integration" task</p>
-                              <p className="text-xs text-muted-foreground">1 day ago</p>
-                            </div>
-                          </div>
-                          <div className="flex gap-3">
-                            <div className="w-2 h-2 rounded-full bg-muted-foreground mt-2" />
-                            <div className="flex-1">
-                              <p className="text-sm font-medium">Joined new project "Mobile App Development"</p>
-                              <p className="text-xs text-muted-foreground">3 days ago</p>
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                    <ActivityLogContent userId={selectedUser.id} />
                   </TabsContent>
                 </Tabs>
 
-                {(isAdmin || isSuperAdmin || isStaffAdmin) && ( // Show admin actions only to authorized roles
+                {(isAdmin || isSuperAdmin) && ( // Staff admin cannot change role or deactivate
                   <Card className="border-destructive/50">
                     <CardHeader>
-                      <CardTitle className="text-lg text-destructive">Admin Actions</CardTitle>
+                      <CardTitle className="text-xl font-display">Admin Actions</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="flex flex-wrap gap-2">
@@ -1499,17 +1469,6 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                         >
                           <Shield className="w-4 h-4 mr-2" />
                           Change Role
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setIsUserPanelOpen(false)
-                            openPermissionDialog(selectedUser)
-                          }}
-                        >
-                          <KeyRound className="w-4 h-4 mr-2" />
-                          Manage Permissions
                         </Button>
                         <Button
                           variant="destructive"
@@ -1547,7 +1506,8 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(isAdmin || isSuperAdmin || isStaffAdmin) && <SelectItem value="admin">Admin</SelectItem>}
+                  {(isAdmin || isSuperAdmin) && <SelectItem value="admin">Admin</SelectItem>}
+                  {isSuperAdmin && <SelectItem value="staff_admin">Staff Admin</SelectItem>}
                   <SelectItem value="project_leader">Project Leader</SelectItem>
                   <SelectItem value="team_member">Team Member</SelectItem>
                 </SelectContent>
@@ -1563,105 +1523,6 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
               Cancel
             </Button>
             <Button onClick={handleChangeRole}>Update Role</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Manage Permissions Dialog */}
-      <Dialog open={isPermissionDialogOpen} onOpenChange={setIsPermissionDialogOpen}>
-        <DialogContent className="sm:max-w-[600px]">
-          <DialogHeader>
-            <DialogTitle>Manage Permissions</DialogTitle>
-            <DialogDescription>Customize {selectedUser?.name}'s permissions</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-4">
-              <h4 className="text-sm font-medium">Core Permissions</h4>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="canCreateUsers" className="flex-1">
-                    Create Users
-                  </Label>
-                  <Switch
-                    id="canCreateUsers"
-                    checked={customPermissions.canCreateUsers as boolean}
-                    onCheckedChange={(checked) =>
-                      setCustomPermissions({ ...customPermissions, canCreateUsers: checked })
-                    }
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="canManageRoles" className="flex-1">
-                    Manage Roles
-                  </Label>
-                  <Switch
-                    id="canManageRoles"
-                    checked={customPermissions.canManageRoles as boolean}
-                    onCheckedChange={(checked) =>
-                      setCustomPermissions({ ...customPermissions, canManageRoles: checked })
-                    }
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="canManageUsers" className="flex-1">
-                    Manage Users
-                  </Label>
-                  <Switch
-                    id="canManageUsers"
-                    checked={customPermissions.canManageUsers as boolean}
-                    onCheckedChange={(checked) =>
-                      setCustomPermissions({ ...customPermissions, canManageUsers: checked })
-                    }
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4 pt-4 border-t">
-              <h4 className="text-sm font-medium">Task & Project Permissions</h4>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="canAssignTasks" className="flex-1">
-                    Assign Tasks
-                  </Label>
-                  <Switch
-                    id="canAssignTasks"
-                    checked={customPermissions.canAssignTasks as boolean}
-                    onCheckedChange={(checked) =>
-                      setCustomPermissions({ ...customPermissions, canAssignTasks: checked })
-                    }
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="canViewProjects" className="flex-1">
-                    View All Projects
-                  </Label>
-                  <Switch
-                    id="canViewProjects"
-                    checked={customPermissions.canViewProjects as boolean}
-                    onCheckedChange={(checked) =>
-                      setCustomPermissions({ ...customPermissions, canViewProjects: checked })
-                    }
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsPermissionDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => {
-                toast({
-                  title: "Permissions Updated",
-                  description: `${selectedUser?.name}'s permissions have been updated.`,
-                })
-                setIsPermissionDialogOpen(false)
-              }}
-            >
-              Save Changes
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1697,12 +1558,14 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                   <Label className="text-xs text-muted-foreground">Department</Label>
                   <p className="text-sm font-medium">{getDepartmentInfo(selectedUser.department)?.fullName}</p>
                 </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground">Lecturer Type</Label>
-                  <p className="text-sm font-medium">
-                    {LECTURER_TYPES[selectedUser.lecturerType]?.label || selectedUser.lecturerType}
-                  </p>
-                </div>
+                {selectedUser.role !== 'staff_admin' && selectedUser.lecturerType && (
+                  <div>
+                    <Label className="text-xs text-muted-foreground">Lecturer Type</Label>
+                    <p className="text-sm font-medium">
+                      {LECTURER_TYPES[selectedUser.lecturerType]?.label || selectedUser.lecturerType}
+                    </p>
+                  </div>
+                )}
                 <div>
                   <Label className="text-xs text-muted-foreground">Status</Label>
                   <p className="text-sm font-medium capitalize">{selectedUser.status}</p>

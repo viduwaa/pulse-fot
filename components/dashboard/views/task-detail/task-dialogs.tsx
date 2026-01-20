@@ -32,6 +32,7 @@ interface SubtaskCompletionDialogProps {
     onOpenChange: (open: boolean) => void
     subtask: Subtask | null
     completionComment: string
+    isSubmitting: boolean
     onCompletionCommentChange: (value: string) => void
     onSubmit: () => void
 }
@@ -41,6 +42,7 @@ export function SubtaskCompletionDialog({
     onOpenChange,
     subtask,
     completionComment,
+    isSubmitting,
     onCompletionCommentChange,
     onSubmit,
 }: SubtaskCompletionDialogProps) {
@@ -67,26 +69,47 @@ export function SubtaskCompletionDialog({
                         )}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="py-4">
+
+                {/* Irreversible action warning */}
+                <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-lg p-3">
+                    <p className="text-sm text-amber-800 dark:text-amber-200 font-medium flex items-center gap-2">
+                        <span className="text-lg">⚠️</span>
+                        This action cannot be undone. Once marked as complete, you will not be able to undo this.
+                    </p>
+                </div>
+
+                <div className="py-2">
                     <Label htmlFor="completion-comment" className="text-sm font-medium">
                         Completion Comment {delayed ? "(Required)" : "(Optional)"}
                     </Label>
                     <Textarea
                         id="completion-comment"
-                        placeholder="Add any notes about completing this subtask..."
+                        placeholder={delayed
+                            ? "Please explain why this subtask was delayed..."
+                            : "Add any notes about completing this subtask..."
+                        }
                         value={completionComment}
                         onChange={(e) => onCompletionCommentChange(e.target.value)}
                         className="mt-2"
                         rows={3}
+                        disabled={isSubmitting}
                     />
                 </div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                    <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
                         Cancel
                     </Button>
-                    <Button onClick={onSubmit}>
-                        <CheckCircle2 className="w-4 h-4 mr-2" />
-                        Complete
+                    <Button
+                        onClick={onSubmit}
+                        className="bg-emerald-600 hover:bg-emerald-700"
+                        disabled={isSubmitting}
+                    >
+                        {isSubmitting ? (
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        ) : (
+                            <CheckCircle2 className="w-4 h-4 mr-2" />
+                        )}
+                        {isSubmitting ? "Completing..." : "Mark as Complete"}
                     </Button>
                 </DialogFooter>
             </DialogContent>

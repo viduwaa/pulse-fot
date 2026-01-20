@@ -98,3 +98,76 @@ export function getCategoryColor(category: string, index: number = 0): string {
   const colors = Object.values(CHART_COLORS)
   return colors[index % colors.length]
 }
+
+// ============================================================================
+// Task Report Types
+// ============================================================================
+
+export interface TaskReportAssignee {
+  id: string
+  name: string
+  email: string
+  completedAt: string | null
+  acknowledgedAt: string | null
+  durationHours: number | null
+  status: 'pending' | 'in_progress' | 'completed'
+}
+
+export interface TaskReportSubtaskProgress {
+  total: number
+  completed: number
+  percentage: number
+}
+
+export interface TaskReportItem {
+  id: string
+  title: string
+  description: string | null
+  status: string
+  priority: string
+  category: string | null
+  categoryColor: string | null
+  department: string | null
+  departmentCode: string | null
+  createdAt: string
+  dueDate: string | null
+  completedAt: string | null
+  createdBy: {
+    id: string
+    name: string
+    email: string
+  } | null
+  assignees: TaskReportAssignee[]
+  subtaskProgress: TaskReportSubtaskProgress
+  durationHours: number | null
+  daysOverdue: number
+  onTimeStatus: 'on_time' | 'delayed' | 'pending' | 'overdue'
+  delayCount: number
+}
+
+export interface TaskReportSummary {
+  totalTasks: number
+  completedTasks: number
+  onTimeTasks: number
+  delayedTasks: number
+  avgDurationHours: number
+  avgOverdueDays: number
+}
+
+export interface TaskReportPagination {
+  page: number
+  pageSize: number
+  totalPages: number
+  totalCount: number
+}
+
+export interface TaskReportFilters {
+  period: 'week' | 'month' | 'quarter' | 'year' | 'all'
+  departmentId?: string
+  status?: string
+  priority?: string
+  assigneeId?: string
+  search?: string
+  sortBy?: 'created_at' | 'due_date' | 'completed_at' | 'title' | 'status' | 'priority'
+  sortOrder?: 'asc' | 'desc'
+}

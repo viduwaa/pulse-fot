@@ -94,8 +94,8 @@ export async function downloadPDF(
 ): Promise<void> {
   try {
     const jsPDFModule = await import('jspdf')
-    const jsPDF = jsPDFModule.default || jsPDFModule.jsPDF
-    await import('jspdf-autotable')
+    const jsPDF = jsPDFModule.jsPDF || jsPDFModule.default
+    const { default: autoTable } = await import('jspdf-autotable')
 
     const {
       title = response.title || 'Report',
@@ -176,7 +176,7 @@ export async function downloadPDF(
     )
 
     // Add table using autoTable
-    ;(doc as unknown as { autoTable: (options: unknown) => void }).autoTable({
+    autoTable(doc, {
       head: [tableHeaders],
       body: tableData,
       startY: yPos,
@@ -204,7 +204,7 @@ export async function downloadPDF(
           }
           return acc
         },
-        {} as Record<number, { cellWidth: string; minCellWidth: number }>
+        {} as any
       ),
       margin: { top: 20, right: 14, bottom: 20, left: 14 },
       didDrawPage: (data: { pageNumber: number }) => {

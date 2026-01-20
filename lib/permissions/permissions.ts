@@ -185,7 +185,7 @@ export function getPermissionsForRole(role: UserRole): Permission[] {
   return allPermissions.filter((permission) =>
     hasPermission(permission, {
       userRole: role,
-      userDepartment: "IT", // Use default for checking base permissions
+      userDepartment: "ITT", // Use default for checking base permissions
     }),
   )
 }

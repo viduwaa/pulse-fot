@@ -53,12 +53,18 @@ export async function GET(request: NextRequest) {
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
 
-    // Role-based filtering (Manual Security)
+    // Role-based filtering
+    const allDepartments = request.nextUrl.searchParams.get('all_departments') === 'true'
+    
     if (profile.role === 'admin' || profile.role === 'staff_admin') {
-      // Department-level access
-      query = query.eq('department_id', profile.department_id)
-    } else if (profile.role === 'project_leader' || profile.role === 'team_member') {
-      // Only tasks they created or are assigned to
+      // Admin/Staff Admin: filter to their department UNLESS all_departments flag is set (for dashboard charts)
+      if (!allDepartments) {
+        query = query.eq('department_id', profile.department_id)
+      }
+    } else if (profile.role === 'super_admin') {
+      // Super admin can see all tasks by default
+    } else if (profile.role === 'project_leader') {
+      // Project leaders see tasks they created OR are assigned to
       const { data: assignedTasks } = await supabaseAdmin
         .from('task_assignees')
         .select('task_id')
@@ -67,21 +73,36 @@ export async function GET(request: NextRequest) {
       const taskIds = assignedTasks?.map(t => t.task_id) || []
       
       // Filter: created by them OR assigned to them
+      let orClauses = [`created_by.eq.${user.id}`]
+      if (taskIds.length > 0) orClauses.push(`id.in.(${taskIds.join(',')})`)
+      
+      query = query.or(orClauses.join(','))
+    } else if (profile.role === 'team_member') {
+      // Only tasks they are assigned to
+      const { data: assignedTasks } = await supabaseAdmin
+        .from('task_assignees')
+        .select('task_id')
+        .eq('user_id', user.id)
+      
+      const taskIds = assignedTasks?.map(t => t.task_id) || []
+      
+      // Filter: assigned to them
       const idsForFilter = taskIds.length > 0 ? taskIds.join(',') : '00000000-0000-0000-0000-000000000000'
-      query = query.or(`created_by.eq.${user.id},id.in.(${idsForFilter})`)
+      query = query.filter('id', 'in', `(${idsForFilter})`)
     }
-    // super_admin sees all
 
     // Apply filters from query params
     const searchParams = request.nextUrl.searchParams
     const status = searchParams.get('status') as Database['public']['Enums']['task_status'] | null
     const priority = searchParams.get('priority') as Database['public']['Enums']['task_priority'] | null
-    const departmentId = searchParams.get('department_id')
+    const departmentIdSource = searchParams.get('department_id')
 
     if (status) query = query.eq('status', status)
     if (priority) query = query.eq('priority', priority)
-    if (departmentId && profile.role === 'super_admin') {
-      query = query.eq('department_id', departmentId)
+    
+    // Apply department filter for admin roles if provided
+    if (departmentIdSource && (profile.role === 'super_admin' || profile.role === 'admin' || profile.role === 'staff_admin')) {
+      query = query.eq('department_id', departmentIdSource)
     }
 
     const { data: tasks, error } = await query
@@ -210,6 +231,43 @@ export async function POST(request: NextRequest) {
       if (assigneeError) {
         console.error('Assignee create error:', assigneeError)
       }
+    }
+
+    // Log activity for task creation
+    await supabaseAdmin.from('activity_logs').insert({
+      user_id: user.id,
+      action: 'task_created',
+      entity_type: 'task',
+      entity_id: task.id,
+      description: `created task "${body.title}"`,
+      metadata: {
+        task_title: body.title,
+        department_id: body.department_id,
+        category_id: body.category_id,
+        delegated_to: body.delegated_to || null,
+      },
+    })
+
+    // If task was delegated to a project leader for subtask management, log that too
+    if (body.delegated_to) {
+      const { data: delegatedUser } = await supabaseAdmin
+        .from('users')
+        .select('full_name')
+        .eq('id', body.delegated_to)
+        .single()
+      
+      await supabaseAdmin.from('activity_logs').insert({
+        user_id: user.id,
+        action: 'task_assigned',
+        entity_type: 'task',
+        entity_id: task.id,
+        description: `delegated subtask management to ${delegatedUser?.full_name || 'a project leader'}`,
+        metadata: {
+          delegated_to: body.delegated_to,
+          delegated_to_name: delegatedUser?.full_name || null,
+          action_detail: 'task_delegated',
+        },
+      })
     }
 
     // Fetch the complete task with relations using supabaseAdmin

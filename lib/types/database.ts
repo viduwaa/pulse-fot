@@ -2799,7 +2799,7 @@ export type Database = {
       channel_type: "department" | "project" | "announcement" | "direct"
       delay_status: "pending" | "approved" | "rejected"
       delegation_type: "full" | "partial" | "supervision"
-      department_code: "IT" | "MTT" | "BPT" | "FDT" | "EET"
+      department_code: "ITT" | "MTT" | "BPT" | "FDT" | "EET"
       lecturer_type: "senior" | "junior" | "temporary" | "demonstrator"
       notification_type:
         | "mention"
@@ -2994,7 +2994,7 @@ export const Constants = {
       channel_type: ["department", "project", "announcement", "direct"],
       delay_status: ["pending", "approved", "rejected"],
       delegation_type: ["full", "partial", "supervision"],
-      department_code: ["IT", "MTT", "BPT", "FDT", "EET"],
+      department_code: ["ITT", "MTT", "BPT", "FDT", "EET"],
       lecturer_type: ["senior", "junior", "temporary", "demonstrator"],
       notification_type: [
         "mention",

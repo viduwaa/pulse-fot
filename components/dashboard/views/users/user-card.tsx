@@ -4,9 +4,10 @@ import {
     MoreHorizontal,
     Shield,
     UserMinus,
+    UserCheck,
+    UserX,
     Eye,
     CheckCircle2,
-    KeyRound,
     AlertTriangle,
     ClipboardList,
 } from "lucide-react"
@@ -29,7 +30,7 @@ interface UserCardProps {
     user: UserData
     onViewDetails: (user: UserData) => void
     onChangeRole: (user: UserData) => void
-    onManagePermissions: (user: UserData) => void
+    onReactivate: (user: UserData) => void
     onDeactivate: (user: UserData) => void
     canManage: boolean
 }
@@ -38,7 +39,7 @@ export function UserCard({
     user,
     onViewDetails,
     onChangeRole,
-    onManagePermissions,
+    onReactivate,
     onDeactivate,
     canManage,
 }: UserCardProps) {
@@ -63,11 +64,18 @@ export function UserCard({
         return "border-l-cyan-500" // Completed or no tasks
     }
 
+    const isDeactivated = user.status === 'inactive'
+
     return (
         <Card
-            className={`border-l-4 ${getCardStatusColor()} hover:shadow-lg transition-all duration-300 relative overflow-hidden group cursor-pointer`}
+            className={`border-l-4 ${isDeactivated ? 'border-l-gray-400 opacity-75' : getCardStatusColor()} hover:shadow-lg transition-all duration-300 relative overflow-hidden group cursor-pointer`}
             onClick={() => onViewDetails(user)}
         >
+            {/* Deactivated overlay */}
+            {isDeactivated && (
+                <div className="absolute inset-0 bg-gray-500/10 pointer-events-none z-10" />
+            )}
+
             {/* Background gradient overlay */}
             <div className="absolute inset-0 bg-linear-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
@@ -95,6 +103,12 @@ export function UserCard({
                                     >
                                         {user.department}
                                     </Badge>
+                                    {isDeactivated && (
+                                        <Badge variant="destructive" className="text-[10px] px-1.5 py-0 gap-0.5">
+                                            <UserX className="w-2.5 h-2.5" />
+                                            Deactivated
+                                        </Badge>
+                                    )}
                                 </div>
                             </div>
 
@@ -116,15 +130,18 @@ export function UserCard({
                                                 <Shield className="w-4 h-4 mr-2" />
                                                 Change Role
                                             </DropdownMenuItem>
-                                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onManagePermissions(user) }}>
-                                                <KeyRound className="w-4 h-4 mr-2" />
-                                                Manage Permissions
-                                            </DropdownMenuItem>
                                             <DropdownMenuSeparator />
-                                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDeactivate(user) }}>
-                                                <UserMinus className="w-4 h-4 mr-2" />
-                                                Deactivate User
-                                            </DropdownMenuItem>
+                                            {user.status === 'inactive' ? (
+                                                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onReactivate(user) }}>
+                                                    <UserCheck className="w-4 h-4 mr-2" />
+                                                    Reactivate User
+                                                </DropdownMenuItem>
+                                            ) : (
+                                                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDeactivate(user) }}>
+                                                    <UserMinus className="w-4 h-4 mr-2" />
+                                                    Deactivate User
+                                                </DropdownMenuItem>
+                                            )}
                                         </>
                                     )}
                                 </DropdownMenuContent>

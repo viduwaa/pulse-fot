@@ -23,6 +23,7 @@ import {
   BookTemplate as FileTemplate,
   Eye,
   Loader2,
+  ChevronsUpDown,
 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -56,6 +57,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
+import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
 import { Toaster } from "@/components/ui/toaster" // Added Toaster
 import type { UserRole, Department } from "@/lib/types"
@@ -75,7 +86,7 @@ import { useQueryClient } from "@tanstack/react-query"
 // Faculty of Technology Departments
 const departmentsData = [
   // Renamed to avoid conflict with imported DEPARTMENTS
-  { id: "1", name: "Information Technology", code: "IT", head: "Dr. Kumara Jayasuriya", staff: 12 },
+  { id: "1", name: "Information Technology", code: "ITT", head: "Dr. Kumara Jayasuriya", staff: 12 },
   { id: "2", name: "Materials Technology", code: "MTT", head: "Prof. Nimal Perera", staff: 10 },
   { id: "3", name: "Bio Process Technology", code: "BPT", head: "Dr. Chamari Fernando", staff: 9 },
   { id: "4", name: "Food Technology", code: "FDT", head: "Dr. Saman Wickrama", staff: 11 },
@@ -115,7 +126,7 @@ const initialSubjectsData = [
     id: "1",
     code: "ICT 3201",
     name: "Software Project Management",
-    department: "IT",
+    department: "ITT",
     credits: 2,
     type: "Compulsory",
     year: 3,
@@ -123,9 +134,9 @@ const initialSubjectsData = [
   },
   {
     id: "2",
-    code: "ICT 3203",
-    name: "Scientific Computer Applications",
-    department: "IT",
+    code: "ITT 3202",
+    name: "IT Infrastructure Management",
+    department: "ITT",
     credits: 2,
     type: "Compulsory",
     year: 3,
@@ -133,9 +144,9 @@ const initialSubjectsData = [
   },
   {
     id: "3",
-    code: "ICT 3307",
+    code: "ITT 3307",
     name: "Computational Statistics",
-    department: "IT",
+    department: "ITT",
     credits: 3,
     type: "Optional",
     year: 3,
@@ -143,9 +154,9 @@ const initialSubjectsData = [
   },
   {
     id: "4",
-    code: "ICT 3205",
+    code: "ITT 3205",
     name: "Fundamentals of Image Processing",
-    department: "IT",
+    department: "ITT",
     credits: 2,
     type: "Compulsory",
     year: 3,
@@ -275,7 +286,7 @@ const initialSubjects: Subject[] = [
     id: "1",
     code: "IT3010",
     name: "Software Engineering",
-    department: "IT",
+    department: "ITT",
     year: "3",
     credits: 3,
     type: "Compulsory",
@@ -346,7 +357,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
   const [clipboardData, setClipboardData] = useState("")
   const [parsedSubjects, setParsedSubjects] = useState<ParsedSubject[]>([])
   const [importError, setImportError] = useState<string | null>(null)
-  const [selectedDepartment, setSelectedDepartment] = useState<string>("IT")
+  const [selectedDepartment, setSelectedDepartment] = useState<string>("ITT")
   const [selectedYear, setSelectedYear] = useState<number>(3)
   const [selectedSemester, setSelectedSemester] = useState<string>("")
   const [isAddSubjectOpen, setIsAddSubjectOpen] = useState(false)
@@ -367,7 +378,9 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
   // Edit/Add dialog states for Departments, Academic Years, Semesters
   const [isEditDeptDialogOpen, setIsEditDeptDialogOpen] = useState(false)
   const [isAddDeptDialogOpen, setIsAddDeptDialogOpen] = useState(false)
-  const [editingDept, setEditingDept] = useState<{ id: string; name: string; full_name: string; head_id: string; code?: string } | null>(null)
+  const [isDeleteDeptDialogOpen, setIsDeleteDeptDialogOpen] = useState(false)
+  const [deptToDelete, setDeptToDelete] = useState<DepartmentData | null>(null)
+  const [editingDept, setEditingDept] = useState<DepartmentData | null>(null)
   const [newDept, setNewDept] = useState({ code: '', name: '', full_name: '', head_id: '', color: '#3b82f6', icon: 'building' })
 
   const [isEditYearDialogOpen, setIsEditYearDialogOpen] = useState(false)
@@ -890,6 +903,39 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
     }
   }
 
+
+
+  // Handler for deleting a Department
+  const handleDeleteDepartment = async () => {
+    if (!deptToDelete) return
+
+    setIsSaving(true)
+    try {
+      const response = await fetch(`/api/departments?id=${deptToDelete.id}`, {
+        method: 'DELETE',
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to delete department')
+      }
+
+      queryClient.invalidateQueries({ queryKey: ['departments'] })
+      setIsDeleteDeptDialogOpen(false)
+      setDeptToDelete(null)
+      toast({ title: "Department Deleted", description: "Department has been deleted successfully." })
+    } catch (error) {
+      console.error('Department delete error:', error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : 'Failed to delete department',
+        variant: "destructive",
+      })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   // Handler for saving Department edits
   const handleSaveDepartment = async () => {
     if (!editingDept) return
@@ -1079,7 +1125,7 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
         </div>
 
         <Tabs defaultValue="departments" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-6 lg:w-auto lg:inline-grid">
+          <TabsList className="grid w-full grid-cols-3 lg:w-auto lg:inline-grid">
             <TabsTrigger value="departments" className="gap-2" disabled={!canManageDepartments}>
               <Building2 className="h-4 w-4" />
               <span className="hidden sm:inline">Departments</span>
@@ -1091,13 +1137,6 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
             <TabsTrigger value="subjects" className="gap-2" disabled={!canManageSubjects}>
               <BookOpen className="h-4 w-4" />
               <span className="hidden sm:inline">Subjects</span>
-            </TabsTrigger>
-            <TabsTrigger value="templates" className="gap-2" disabled={!canManageSubjects}>
-              <FileTemplate className="h-4 w-4" />
-              <span className="hidden sm:inline">Templates</span>
-            </TabsTrigger>
-            <TabsTrigger value="notifications" className="gap-2">
-              <span className="hidden sm:inline">Notifications</span>
             </TabsTrigger>
           </TabsList>
 
@@ -1150,22 +1189,45 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
                           <TableCell>{dept.head?.full_name || '-'}</TableCell>
                           <TableCell>{dept.lecturer_count || 0}</TableCell>
                           <TableCell className="text-right">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={!canManageDepartments}
-                              onClick={() => {
-                                setEditingDept({
-                                  id: dept.id,
-                                  name: dept.name,
-                                  full_name: dept.full_name || '',
-                                  head_id: dept.head_id || '',
-                                })
-                                setIsEditDeptDialogOpen(true)
-                              }}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={!canManageDepartments}
+                                onClick={() => {
+                                  setEditingDept({
+                                    id: dept.id,
+                                    name: dept.name,
+                                    full_name: dept.full_name || '',
+                                    head_id: dept.head_id || '',
+                                    code: dept.code,
+                                    lecturer_count: dept.lecturer_count || 0
+                                  })
+                                  setIsEditDeptDialogOpen(true)
+                                }}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                                disabled={!canManageDepartments}
+                                onClick={() => {
+                                  setDeptToDelete({
+                                    id: dept.id,
+                                    name: dept.name,
+                                    full_name: dept.full_name || '',
+                                    head_id: dept.head_id || '',
+                                    lecturer_count: dept.lecturer_count || 0,
+                                    code: dept.code
+                                  })
+                                  setIsDeleteDeptDialogOpen(true)
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1751,118 +1813,6 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
               </CardContent>
             </Card>
           </TabsContent>
-
-          <TabsContent value="templates" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle>Task Templates</CardTitle>
-                    <CardDescription>
-                      Create and manage reusable task templates with predefined subtasks
-                    </CardDescription>
-                  </div>
-                  <Button
-                    onClick={() => {
-                      setEditingTemplate(null)
-                      setNewTemplate({
-                        name: "",
-                        description: "",
-                        category: "Academic",
-                        subtasks: [{ title: "", dueOffset: 7 }],
-                      })
-                      setIsTemplateDialogOpen(true)
-                    }}
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create Template
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {templates.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground">
-                    No templates created yet. Create your first template to get started.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {templates.map((template) => (
-                      <div
-                        key={template.id}
-                        className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors"
-                      >
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-medium">{template.name}</h4>
-                            <Badge variant="outline">{template.category}</Badge>
-                          </div>
-                          <p className="text-sm text-muted-foreground mt-1">{template.description}</p>
-                          <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                            <span>{template.subtasks.length} subtasks</span>
-                            <span>Created by {template.createdBy}</span>
-                            <span>{template.createdAt}</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => setViewingTemplate(template)}>
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleEditTemplate(template)}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => setDeleteTemplateId(template.id)}>
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Notifications Tab */}
-          <TabsContent value="notifications" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Notification Settings</CardTitle>
-                <CardDescription>Configure how you receive notifications</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Email Notifications</Label>
-                      <p className="text-sm text-muted-foreground">Receive task updates via email</p>
-                    </div>
-                    <Switch defaultChecked />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Push Notifications</Label>
-                      <p className="text-sm text-muted-foreground">Receive browser push notifications</p>
-                    </div>
-                    <Switch defaultChecked />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Deadline Reminders</Label>
-                      <p className="text-sm text-muted-foreground">Get reminded before task deadlines</p>
-                    </div>
-                    <Switch defaultChecked />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Weekly Summary</Label>
-                      <p className="text-sm text-muted-foreground">Receive weekly task summary reports</p>
-                    </div>
-                    <Switch />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
         </Tabs>
       </div>
       <Dialog open={isTemplateDialogOpen} onOpenChange={setIsTemplateDialogOpen}>
@@ -2214,19 +2164,54 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
             </div>
             <div className="grid gap-2">
               <Label htmlFor="dept-head">Department Head</Label>
-              <Select
-                value={editingDept?.head_id || ''}
-                onValueChange={(value) => setEditingDept((prev) => prev ? { ...prev, head_id: value } : null)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select head" />
-                </SelectTrigger>
-                <SelectContent>
-                  {usersData.filter(u => ['admin', 'staff_admin', 'project_leader'].includes(u.role)).map((user) => (
-                    <SelectItem key={user.id} value={user.id}>{user.full_name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    className="justify-between w-full"
+                  >
+                    {editingDept?.head_id
+                      ? usersData.find((user) => user.id === editingDept.head_id)?.full_name
+                      : "Select head..."}
+                    <ChevronsUpDown className="w-4 h-4 ml-2 opacity-50 shrink-0" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[400px] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search users..." />
+                    <CommandList>
+                      <CommandEmpty>No user found.</CommandEmpty>
+                      <CommandGroup>
+                        {usersData.length > 0 ? (
+                          usersData.map((user) => (
+                            <CommandItem
+                              key={user.id}
+                              value={user.full_name}
+                              onSelect={() => {
+                                setEditingDept((prev) => prev ? { ...prev, head_id: user.id } : null)
+                              }}
+                            >
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  editingDept?.head_id === user.id ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              <div className="flex flex-col">
+                                <span>{user.full_name}</span>
+                                <span className="text-xs text-muted-foreground">{user.email} • {ROLE_INFO[user.role as UserRole]?.label}</span>
+                              </div>
+                            </CommandItem>
+                          ))
+                        ) : (
+                          <CommandItem disabled>No users loaded</CommandItem>
+                        )}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
           </div>
           <DialogFooter>
@@ -2331,19 +2316,54 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
             </div>
             <div className="grid gap-2">
               <Label htmlFor="new-dept-head">Department Head</Label>
-              <Select
-                value={newDept.head_id}
-                onValueChange={(value) => setNewDept((prev) => ({ ...prev, head_id: value }))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select head" />
-                </SelectTrigger>
-                <SelectContent>
-                  {usersData.filter(u => ['admin', 'staff_admin', 'project_leader'].includes(u.role)).map((user) => (
-                    <SelectItem key={user.id} value={user.id}>{user.full_name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    className="justify-between w-full"
+                  >
+                    {newDept.head_id
+                      ? usersData.find((user) => user.id === newDept.head_id)?.full_name
+                      : "Select head..."}
+                    <ChevronsUpDown className="w-4 h-4 ml-2 opacity-50 shrink-0" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[400px] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search users..." />
+                    <CommandList>
+                      <CommandEmpty>No user found.</CommandEmpty>
+                      <CommandGroup>
+                        {usersData.length > 0 ? (
+                          usersData.map((user) => (
+                            <CommandItem
+                              key={user.id}
+                              value={user.full_name}
+                              onSelect={() => {
+                                setNewDept({ ...newDept, head_id: user.id })
+                              }}
+                            >
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  newDept.head_id === user.id ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              <div className="flex flex-col">
+                                <span>{user.full_name}</span>
+                                <span className="text-xs text-muted-foreground">{user.email} • {ROLE_INFO[user.role as UserRole]?.label}</span>
+                              </div>
+                            </CommandItem>
+                          ))
+                        ) : (
+                          <CommandItem disabled>No users loaded</CommandItem>
+                        )}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
           </div>
           <DialogFooter>
@@ -2419,6 +2439,28 @@ export function SettingsView({ currentUserRole, currentUserDepartment }: Setting
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Department Delete Confirmation */}
+      <AlertDialog open={isDeleteDeptDialogOpen} onOpenChange={setIsDeleteDeptDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will mark the <strong>{deptToDelete?.name}</strong> department as inactive.
+              Existing data for this department will be preserved but it will no longer appear in active lists.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteDepartment}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Trash2 className="w-4 h-4 mr-2" />}
+              Delete Department
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

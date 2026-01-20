@@ -11,7 +11,7 @@ import type { KanbanViewProps, KanbanTask, KanbanUserData, StatusColumnId, Kanba
 export function KanbanView({
     onTaskSelect,
     userRole = "super_admin",
-    userDepartment = "IT",
+    userDepartment = "ITT",
     userId = "",
 }: KanbanViewProps) {
     const [viewMode, setViewMode] = useState<KanbanViewMode>("tasks")
@@ -152,6 +152,7 @@ export function KanbanView({
                 setViewMode={setViewMode}
                 roleDescription={roleDescription}
                 getColumnTaskCount={getColumnTaskCount}
+                userRole={userRole}
             />
 
             {/* Content */}

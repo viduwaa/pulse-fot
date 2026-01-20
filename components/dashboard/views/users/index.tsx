@@ -13,7 +13,7 @@ import { UserCard } from "./user-card"
 import { UserTable } from "./user-table"
 import { UserDetailPanel } from "./user-detail-panel"
 import { CreateUserModal, type CreateUserFormData } from "./create-user-modal"
-import { ChangeRoleDialog, ManagePermissionsDialog, DeactivateUserDialog } from "./user-dialogs"
+import { ChangeRoleDialog, DeactivateUserDialog } from "./user-dialogs"
 import type { UserData } from "./types"
 
 interface UsersViewProps {
@@ -37,7 +37,6 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
     // Modal/Dialog states
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
     const [isRoleDialogOpen, setIsRoleDialogOpen] = useState(false)
-    const [isPermissionDialogOpen, setIsPermissionDialogOpen] = useState(false)
     const [isUserPanelOpen, setIsUserPanelOpen] = useState(false)
     const [isDeactivateDialogOpen, setIsDeactivateDialogOpen] = useState(false)
     const [selectedUser, setSelectedUser] = useState<UserData | null>(null)
@@ -51,12 +50,11 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
         phone: "",
         employeeId: "",
         role: "team_member",
-        department: currentUserDepartment || "IT",
+        department: currentUserDepartment || "ITT",
         lecturerType: "junior",
     })
 
     const [newRole, setNewRole] = useState<UserRole>("team_member")
-    const [customPermissions, setCustomPermissions] = useState<Record<string, boolean | string>>({})
 
     // Role-based access
     const roleInfo = ROLE_INFO[currentUserRole]
@@ -68,7 +66,8 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
     const isSuperAdmin = roleInfo.isSuperAdmin
     const isAdmin = roleInfo.isAdmin
     const isStaffAdmin = roleInfo.isStaffAdmin
-    const canManage = isAdmin || isSuperAdmin || isStaffAdmin
+    const canManage = isAdmin || isSuperAdmin // Staff admin can only create users, not manage (change role/deactivate)
+    const canCreate = isAdmin || isSuperAdmin || isStaffAdmin
 
     // API hooks
     const { data: usersData, isLoading, refetch } = useUsers({
@@ -116,11 +115,12 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
     const totalUsers = usersData?.total || 0
     const totalPages = Math.ceil(totalUsers / LIMIT)
 
-    // Role stats for overview
+    // Role stats for overview - add department total for staff_admin
     const roleStats = [
         { role: "Admin", count: users.filter((u) => u.role === "admin").length, color: "border-blue-500" },
         { role: "Project Leader", count: users.filter((u) => u.role === "project_leader").length, color: "border-indigo-500" },
         { role: "Team Member", count: users.filter((u) => u.role === "team_member").length, color: "border-amber-500" },
+        ...(isStaffAdmin ? [{ role: "Department Total", count: totalUsers, color: "border-green-500" }] : []),
     ]
 
     // Handlers
@@ -203,22 +203,20 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
             phone: "",
             employeeId: "",
             role: "team_member",
-            department: currentUserDepartment || "IT",
+            department: currentUserDepartment || "ITT",
             lecturerType: "junior",
         })
     }
 
     const handleChangeRole = async () => {
         if (!selectedUser) return
+        toast({ title: "Processing", description: `Updating role for ${selectedUser.name}...` })
         try {
             await updateUserMutation.mutateAsync({
                 userId: selectedUser.id,
                 data: { role: newRole },
             })
-            toast({
-                title: "Role Updated",
-                description: `${selectedUser.name}'s role has been changed to ${ROLE_INFO[newRole]?.label || newRole}.`,
-            })
+            toast({ title: "Role Updated", description: `${selectedUser.name}'s role changed to ${newRole}.` })
         } catch (error) {
             toast({
                 title: "Failed to Update Role",
@@ -232,6 +230,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
 
     const handleDeactivateUser = async () => {
         if (!selectedUser) return
+        toast({ title: "Processing", description: `Deactivating ${selectedUser.name}...` })
         try {
             await deactivateUserMutation.mutateAsync(selectedUser.id)
             toast({ title: "User Deactivated", description: `${selectedUser.name}'s account has been deactivated.` })
@@ -246,9 +245,22 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
         setSelectedUser(null)
     }
 
-    const handleSavePermissions = () => {
-        toast({ title: "Permissions Updated", description: `${selectedUser?.name}'s permissions have been updated.` })
-        setIsPermissionDialogOpen(false)
+    const handleReactivateUser = async (user: UserData) => {
+        toast({ title: "Processing", description: `Reactivating ${user.name}...` })
+        try {
+            await updateUserMutation.mutateAsync({
+                userId: user.id,
+                data: { isActive: true },
+            })
+            toast({ title: "User Reactivated", description: `${user.name}'s account has been reactivated.` })
+            refetch()
+        } catch (error) {
+            toast({
+                title: "Failed to Reactivate User",
+                description: error instanceof Error ? error.message : "An error occurred",
+                variant: "destructive",
+            })
+        }
     }
 
     const openRoleDialog = (user: UserData) => {
@@ -267,23 +279,6 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
         setIsDeactivateDialogOpen(true)
     }
 
-    const openPermissionDialog = (user: UserData) => {
-        setSelectedUser(user)
-        const userRoleInfo = ROLE_INFO[user.role]
-        if (!userRoleInfo) {
-            console.error(`[UsersView] Invalid user role: ${user.role}`)
-            return
-        }
-        setCustomPermissions({
-            canCreateUsers: userRoleInfo.canCreateUsers,
-            canManageRoles: userRoleInfo.canManageRoles !== "none",
-            canAssignTasks: userRoleInfo.canAssignTasks !== "none",
-            canViewProjects: userRoleInfo.canViewProjects !== "none",
-            canManageUsers: userRoleInfo.canManageUsers !== "none",
-        })
-        setIsPermissionDialogOpen(true)
-    }
-
     const handleOpenCreateModal = () => {
         if (isStaffAdmin && currentUserDepartment) {
             setFormData({ ...formData, department: currentUserDepartment, role: "team_member" })
@@ -296,12 +291,12 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold text-foreground">User Performance Dashboard</h1>
+                    <h1 className="text-2xl font-semibold text-foreground">User Management Dashboard</h1>
                     <p className="text-sm text-muted-foreground">
                         Monitor team accountability, task involvement, and individual performance metrics
                     </p>
                 </div>
-                {canManage && (
+                {canCreate && (
                     <Button onClick={handleOpenCreateModal}>
                         <Plus className="w-4 h-4 mr-2" />
                         Create User
@@ -345,7 +340,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                             user={user}
                             onViewDetails={openUserPanel}
                             onChangeRole={openRoleDialog}
-                            onManagePermissions={openPermissionDialog}
+                            onReactivate={handleReactivateUser}
                             onDeactivate={openDeactivateDialog}
                             canManage={canManage}
                         />
@@ -356,7 +351,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                     users={users}
                     onViewDetails={openUserPanel}
                     onChangeRole={openRoleDialog}
-                    onManagePermissions={openPermissionDialog}
+                    onReactivate={handleReactivateUser}
                     onDeactivate={openDeactivateDialog}
                     canManage={canManage}
                 />
@@ -400,15 +395,16 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                 </Card>
             )}
 
-            {/* User Detail Panel */}
+            {/* User Details Panel */}
             <UserDetailPanel
                 user={selectedUser}
                 open={isUserPanelOpen}
                 onOpenChange={setIsUserPanelOpen}
                 onChangeRole={openRoleDialog}
-                onManagePermissions={openPermissionDialog}
+                onReactivate={handleReactivateUser}
                 onDeactivate={openDeactivateDialog}
                 canManage={canManage}
+                isLoading={updateUserMutation.isPending || deactivateUserMutation.isPending}
             />
 
             {/* Create User Modal */}
@@ -433,19 +429,10 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                 newRole={newRole}
                 onRoleChange={setNewRole}
                 onSubmit={handleChangeRole}
+                isLoading={updateUserMutation.isPending}
                 isSuperAdmin={isSuperAdmin}
                 isAdmin={isAdmin}
                 isStaffAdmin={isStaffAdmin}
-            />
-
-            {/* Manage Permissions Dialog */}
-            <ManagePermissionsDialog
-                open={isPermissionDialogOpen}
-                onOpenChange={setIsPermissionDialogOpen}
-                selectedUser={selectedUser}
-                customPermissions={customPermissions}
-                onPermissionChange={setCustomPermissions}
-                onSubmit={handleSavePermissions}
             />
 
             {/* Deactivate User Dialog */}
@@ -454,6 +441,7 @@ export function UsersView({ currentUserRole, currentUserDepartment }: UsersViewP
                 onOpenChange={setIsDeactivateDialogOpen}
                 selectedUser={selectedUser}
                 onConfirm={handleDeactivateUser}
+                isLoading={deactivateUserMutation.isPending}
             />
         </div>
     )

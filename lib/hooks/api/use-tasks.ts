@@ -38,6 +38,7 @@ interface UseTasksOptions {
   status?: string
   departmentId?: string
   assigneeId?: string
+  allDepartments?: boolean
 }
 
 async function fetchTasks(options: UseTasksOptions = {}): Promise<Task[]> {
@@ -45,6 +46,7 @@ async function fetchTasks(options: UseTasksOptions = {}): Promise<Task[]> {
   if (options.status) params.append('status', options.status)
   if (options.departmentId) params.append('department_id', options.departmentId)
   if (options.assigneeId) params.append('assignee_id', options.assigneeId)
+  if (options.allDepartments) params.append('all_departments', 'true')
 
   const url = `/api/tasks${params.toString() ? `?${params.toString()}` : ''}`
   const response = await fetch(url)

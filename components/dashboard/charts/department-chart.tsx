@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useState } from "react"
 
 const departmentData = [
-  { department: "IT", completed: 45, inProgress: 32, delayed: 8 },
+  { department: "ITT", completed: 45, inProgress: 32, delayed: 8 },
   { department: "MTT", completed: 28, inProgress: 22, delayed: 10 },
   { department: "BPT", completed: 52, inProgress: 18, delayed: 5 },
   { department: "FDT", completed: 35, inProgress: 25, delayed: 6 },
@@ -20,7 +20,7 @@ export function DepartmentChart() {
     <Card className="border-0 bg-card shadow-sm h-full">
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <div>
-          <CardTitle className="text-xl font-[family-name:var(--font-display)]">Department Analytics</CardTitle>
+          <CardTitle className="text-xl font-display">Task Status Overview</CardTitle>
           <CardDescription>Task breakdown by completion status</CardDescription>
         </div>
         <Select value={timeRange} onValueChange={setTimeRange}>

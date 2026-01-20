@@ -13,10 +13,11 @@ import {
     Activity,
     ClipboardList,
     Shield,
-    KeyRound,
     UserMinus,
+    UserCheck,
     Timer,
     Hourglass,
+    Loader2,
 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -30,15 +31,18 @@ import {
 import { getDepartmentInfo, ROLE_INFO, LECTURER_TYPES } from "@/lib/types"
 import type { UserData } from "./types"
 import { getInitials } from "./types"
+import { useUserActivity } from "@/lib/hooks/api/use-users"
+import { formatDistanceToNow } from "date-fns"
 
 interface UserDetailPanelProps {
     user: UserData | null
     open: boolean
     onOpenChange: (open: boolean) => void
     onChangeRole: (user: UserData) => void
-    onManagePermissions: (user: UserData) => void
+    onReactivate: (user: UserData) => void
     onDeactivate: (user: UserData) => void
     canManage: boolean
+    isLoading?: boolean
 }
 
 export function UserDetailPanel({
@@ -46,10 +50,17 @@ export function UserDetailPanel({
     open,
     onOpenChange,
     onChangeRole,
-    onManagePermissions,
+    onReactivate,
     onDeactivate,
     canManage,
+    isLoading,
 }: UserDetailPanelProps) {
+    // Fetch user activity for Activity tab - must be called before any conditional returns
+    const { data: activityData, isLoading: activityLoading } = useUserActivity({
+        userId: user?.id || '',
+        limit: 20
+    })
+
     if (!user) return null
 
     // Calculate task stats for Performance tab
@@ -57,12 +68,14 @@ export function UserDetailPanel({
     const onTimeCompletions = user.completedTasks - (user.overdueTasks > 0 ? Math.min(user.overdueTasks, user.completedTasks) : 0)
     const delayedTasks = user.overdueTasks
 
+    const activities = activityData?.activities || []
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[900px] h-[90vh] p-0 flex flex-col overflow-hidden">
                 <Tabs defaultValue="overview" className="flex flex-col h-full">
                     {/* Sticky Header with Tabs */}
-                    <div className="flex-shrink-0 bg-background border-b">
+                    <div className="shrink-0 bg-background border-b">
                         {/* User Info Header */}
                         <div className="p-6 pb-4">
                             <div className="flex items-start justify-between">
@@ -80,9 +93,11 @@ export function UserDetailPanel({
                                         </p>
                                         <div className="flex items-center gap-2 mt-2">
                                             <Badge variant="outline" className="text-xs">{ROLE_INFO[user.role]?.label}</Badge>
-                                            <Badge variant="secondary" className={`text-xs ${LECTURER_TYPES[user.lecturerType]?.color}`}>
-                                                {LECTURER_TYPES[user.lecturerType]?.label}
-                                            </Badge>
+                                            {user.role !== 'staff_admin' && user.lecturerType && (
+                                                <Badge variant="secondary" className={`text-xs ${LECTURER_TYPES[user.lecturerType]?.color}`}>
+                                                    {LECTURER_TYPES[user.lecturerType]?.label}
+                                                </Badge>
+                                            )}
                                             <Badge
                                                 variant="outline"
                                                 className="text-xs"
@@ -93,7 +108,7 @@ export function UserDetailPanel({
                                         </div>
                                     </div>
                                 </div>
-                                
+
                             </div>
                         </div>
 
@@ -198,36 +213,44 @@ export function UserDetailPanel({
                                                 <Button
                                                     variant="outline"
                                                     size="sm"
+                                                    disabled={isLoading}
                                                     onClick={() => {
                                                         onOpenChange(false)
                                                         onChangeRole(user)
                                                     }}
                                                 >
+                                                    {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                                                     <Shield className="w-4 h-4 mr-2" />
                                                     Change Role
                                                 </Button>
-                                                <Button
-                                                    variant="outline"
-                                                    size="sm"
-                                                    onClick={() => {
-                                                        onOpenChange(false)
-                                                        onManagePermissions(user)
-                                                    }}
-                                                >
-                                                    <KeyRound className="w-4 h-4 mr-2" />
-                                                    Manage Permissions
-                                                </Button>
-                                                <Button
-                                                    variant="destructive"
-                                                    size="sm"
-                                                    onClick={() => {
-                                                        onOpenChange(false)
-                                                        onDeactivate(user)
-                                                    }}
-                                                >
-                                                    <UserMinus className="w-4 h-4 mr-2" />
-                                                    Deactivate User
-                                                </Button>
+                                                {user.status === 'inactive' ? (
+                                                    <Button
+                                                        variant="default"
+                                                        size="sm"
+                                                        className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                        disabled={isLoading}
+                                                        onClick={() => {
+                                                            onReactivate(user)
+                                                        }}
+                                                    >
+                                                        {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                                                        <UserCheck className="w-4 h-4 mr-2" />
+                                                        Reactivate User
+                                                    </Button>
+                                                ) : (
+                                                    <Button
+                                                        variant="destructive"
+                                                        size="sm"
+                                                        disabled={isLoading}
+                                                        onClick={() => {
+                                                            onDeactivate(user)
+                                                        }}
+                                                    >
+                                                        {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                                                        <UserMinus className="w-4 h-4 mr-2" />
+                                                        Deactivate User
+                                                    </Button>
+                                                )}
                                             </div>
                                         </CardContent>
                                     </Card>
@@ -403,34 +426,29 @@ export function UserDetailPanel({
                                     </CardHeader>
                                     <CardContent>
                                         <div className="space-y-4">
-                                            <div className="flex gap-3">
-                                                <div className="w-2 h-2 rounded-full bg-primary mt-2" />
-                                                <div className="flex-1">
-                                                    <p className="text-sm font-medium">Completed task "Website Redesign Review"</p>
-                                                    <p className="text-xs text-muted-foreground">2 hours ago</p>
+                                            {activityLoading ? (
+                                                <div className="flex flex-col items-center justify-center py-12">
+                                                    <Loader2 className="w-8 h-8 animate-spin text-primary/40 mb-2" />
+                                                    <p className="text-sm text-muted-foreground">Loading activity...</p>
                                                 </div>
-                                            </div>
-                                            <div className="flex gap-3">
-                                                <div className="w-2 h-2 rounded-full bg-primary mt-2" />
-                                                <div className="flex-1">
-                                                    <p className="text-sm font-medium">Updated task status to "In Progress"</p>
-                                                    <p className="text-xs text-muted-foreground">5 hours ago</p>
+                                            ) : activities.length > 0 ? (
+                                                activities.map((item) => (
+                                                    <div key={item.id} className="flex gap-3">
+                                                        <div className="w-2 h-2 rounded-full bg-primary mt-2 shrink-0" />
+                                                        <div className="flex-1">
+                                                            <p className="text-sm font-medium">{item.description}</p>
+                                                            <p className="text-xs text-muted-foreground">
+                                                                {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <div className="text-center py-12">
+                                                    <Activity className="w-12 h-12 mx-auto mb-2 text-muted-foreground opacity-20" />
+                                                    <p className="text-sm text-muted-foreground">No recent activity found</p>
                                                 </div>
-                                            </div>
-                                            <div className="flex gap-3">
-                                                <div className="w-2 h-2 rounded-full bg-muted-foreground mt-2" />
-                                                <div className="flex-1">
-                                                    <p className="text-sm font-medium">Commented on "API Integration" task</p>
-                                                    <p className="text-xs text-muted-foreground">1 day ago</p>
-                                                </div>
-                                            </div>
-                                            <div className="flex gap-3">
-                                                <div className="w-2 h-2 rounded-full bg-muted-foreground mt-2" />
-                                                <div className="flex-1">
-                                                    <p className="text-sm font-medium">Assigned to new task "Mobile App Development"</p>
-                                                    <p className="text-xs text-muted-foreground">3 days ago</p>
-                                                </div>
-                                            </div>
+                                            )}
                                         </div>
                                     </CardContent>
                                 </Card>

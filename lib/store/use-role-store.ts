@@ -21,7 +21,7 @@ export const useRoleStore = create<RoleState>()(
     (set) => ({
       currentView: "admin-dashboard",
       userRole: "super_admin",
-      userDepartment: "IT",
+      userDepartment: "ITT",
       selectedTaskId: null,
 
       setNavigate: (view) => 
@@ -42,7 +42,7 @@ export const useRoleStore = create<RoleState>()(
       reset: () => set({
         currentView: "admin-dashboard",
         userRole: "super_admin",
-        userDepartment: "IT",
+        userDepartment: "ITT",
         selectedTaskId: null,
       }),
     }),

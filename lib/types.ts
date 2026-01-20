@@ -15,10 +15,10 @@ export type UserRole = "super_admin" | "admin" | "project_leader" | "team_member
 
 export type LecturerType = "senior" | "junior" | "temporary" | "demonstrator"
 
-export type Department = "IT" | "MTT" | "BPT" | "FDT" | "EET"
+export type Department = "ITT" | "MTT" | "BPT" | "FDT" | "EET"
 
 export const DEPARTMENTS: { code: Department; name: string; fullName: string; color: string }[] = [
-  { code: "IT", name: "IT", fullName: "Information Technology", color: "oklch(0.72 0.17 192)" },
+  { code: "ITT", name: "ITT", fullName: "Information Technology", color: "oklch(0.72 0.17 192)" },
   { code: "MTT", name: "MTT", fullName: "Material Technology", color: "oklch(0.68 0.19 280)" },
   { code: "BPT", name: "BPT", fullName: "Bio Process Technology", color: "oklch(0.72 0.19 145)" },
   { code: "FDT", name: "FDT", fullName: "Food Technology", color: "oklch(0.82 0.18 85)" },
@@ -205,19 +205,20 @@ export interface TaskAssignment {
   userDepartment: Department
   lecturerType?: LecturerType
   status: AssignmentStatus
-  assignedBy: string
+  assignedBy: string | null
   assignedByName: string
   assignedByRole: UserRole
   assignedAt: string
   acknowledgedAt?: string
-  completedAt?: string
-  parentAssignmentId?: string
+  completedAt?: string | null
+  parentAssignmentId?: string | null
   delegationType?: DelegationType
   delegationNote?: string
   canDelegate: boolean
   individualProgress: number
   chainDepth: number
   childAssignments?: TaskAssignment[]
+  isCreator?: boolean  // Flag to identify task creator in assignment chain
 }
 
 export interface TaskDelay {

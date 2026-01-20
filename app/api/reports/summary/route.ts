@@ -110,7 +110,10 @@ export async function GET(request: NextRequest) {
     }
 
     // Apply department filter based on role
+    // Project leaders see only their assigned tasks
     let deptFilter: string | null = null
+    let projectLeaderTaskIds: string[] | null = null
+    
     if (profile.role === 'super_admin') {
       deptFilter = departmentId || null // Can filter by any or see all
     } else if (profile.role === 'admin') {
@@ -122,11 +125,22 @@ export async function GET(request: NextRequest) {
       } else {
         deptFilter = departmentId || profile.department_id // Default to their dept
       }
+    } else if (profile.role === 'project_leader') {
+      // Project leader sees only tasks they are assigned to
+      const { data: assignedTasks } = await supabaseAdmin
+        .from('task_assignees')
+        .select('task_id')
+        .eq('user_id', user.id)
+      
+      projectLeaderTaskIds = assignedTasks?.map(t => t.task_id) || []
+      deptFilter = null // Don't filter by department
     } else {
       deptFilter = profile.department_id // Only own department
     }
 
-    console.log('[Reports Summary] Role:', profile.role, 'DeptFilter:', deptFilter, 'RequestedDept:', departmentId)
+    const hasTaskFilter = projectLeaderTaskIds !== null
+
+    console.log('[Reports Summary] Role:', profile.role, 'DeptFilter:', deptFilter, 'TaskFilter:', hasTaskFilter, 'RequestedDept:', departmentId)
 
     // Build base query
     let tasksQuery = supabaseAdmin
@@ -144,7 +158,14 @@ export async function GET(request: NextRequest) {
       .is('deleted_at', null)
       .gte('created_at', startDate.toISOString())
 
-    if (deptFilter) {
+    if (hasTaskFilter) {
+      if (projectLeaderTaskIds!.length > 0) {
+        tasksQuery = tasksQuery.in('id', projectLeaderTaskIds!)
+      } else {
+        // No assigned tasks, use impossible ID to return empty
+        tasksQuery = tasksQuery.eq('id', '00000000-0000-0000-0000-000000000000')
+      }
+    } else if (deptFilter) {
       tasksQuery = tasksQuery.eq('department_id', deptFilter)
     }
 
@@ -214,7 +235,13 @@ export async function GET(request: NextRequest) {
         .gte('created_at', monthStart.toISOString())
         .lte('created_at', monthEnd.toISOString())
 
-      if (deptFilter) {
+      if (hasTaskFilter) {
+        if (projectLeaderTaskIds!.length > 0) {
+          monthQuery = monthQuery.in('id', projectLeaderTaskIds!)
+        } else {
+          monthQuery = monthQuery.eq('id', '00000000-0000-0000-0000-000000000000')
+        }
+      } else if (deptFilter) {
         monthQuery = monthQuery.eq('department_id', deptFilter)
       }
 
@@ -276,7 +303,13 @@ export async function GET(request: NextRequest) {
       .gte('created_at', previousStartDate.toISOString())
       .lt('created_at', previousEndDate.toISOString())
 
-    if (deptFilter) {
+    if (hasTaskFilter) {
+      if (projectLeaderTaskIds!.length > 0) {
+        prevQuery = prevQuery.in('id', projectLeaderTaskIds!)
+      } else {
+        prevQuery = prevQuery.eq('id', '00000000-0000-0000-0000-000000000000')
+      }
+    } else if (deptFilter) {
       prevQuery = prevQuery.eq('department_id', deptFilter)
     }
 

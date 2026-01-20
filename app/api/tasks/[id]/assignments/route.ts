@@ -40,10 +40,23 @@ export async function POST(
       return NextResponse.json({ error: 'Task not found' }, { status: 404 })
     }
 
+    // Check if user is a project leader assigned to this task
+    let isProjectLeaderAssigned = false
+    if (profile?.role === 'project_leader') {
+      const { data: assignment } = await supabaseAdmin
+        .from('task_assignees')
+        .select('id')
+        .eq('task_id', taskId)
+        .eq('user_id', user.id)
+        .single()
+      isProjectLeaderAssigned = !!assignment
+    }
+
     const canManageAssignees = 
       profile?.role === 'super_admin' ||
       (profile?.role === 'admin' && task.department_id === profile.department_id) ||
-      task.created_by === user.id
+      task.created_by === user.id ||
+      isProjectLeaderAssigned  // Project leaders can manage assignees on delegated tasks
 
     if (!canManageAssignees) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -137,10 +150,23 @@ export async function DELETE(
       return NextResponse.json({ error: 'Task not found' }, { status: 404 })
     }
 
+    // Check if user is a project leader assigned to this task
+    let isProjectLeaderAssigned = false
+    if (profile?.role === 'project_leader') {
+      const { data: assignment } = await supabaseAdmin
+        .from('task_assignees')
+        .select('id')
+        .eq('task_id', taskId)
+        .eq('user_id', user.id)
+        .single()
+      isProjectLeaderAssigned = !!assignment
+    }
+
     const canManageAssignees = 
       profile?.role === 'super_admin' ||
       (profile?.role === 'admin' && task.department_id === profile.department_id) ||
-      task.created_by === user.id
+      task.created_by === user.id ||
+      isProjectLeaderAssigned  // Project leaders can manage assignees on delegated tasks
 
     if (!canManageAssignees) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })

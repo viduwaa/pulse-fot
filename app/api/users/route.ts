@@ -33,6 +33,16 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '15', 10)
     const offset = parseInt(searchParams.get('offset') || '0', 10)
 
+    // DEBUG: Direct query to check for inactive users in DB (before any filters)
+    const { data: allInactiveUsers, error: debugError } = await supabaseAdmin
+      .from('users')
+      .select('id, full_name, email, is_active, deleted_at, department_id')
+      .eq('is_active', false)
+    
+    console.log('[/api/users] DEBUG - ALL inactive users in DB (no filters):', allInactiveUsers)
+    console.log('[/api/users] DEBUG - Inactive users count:', allInactiveUsers?.length || 0)
+    if (debugError) console.log('[/api/users] DEBUG - Error fetching inactive users:', debugError)
+
     // Build query with supabaseAdmin to see all users (including inactive)
     let query = supabaseAdmin
       .from('users')
@@ -55,12 +65,21 @@ export async function GET(request: NextRequest) {
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
 
+    // DEBUG: Log incoming status filter
+    console.log('[/api/users] DEBUG - Status filter param:', status)
+    console.log('[/api/users] DEBUG - Current user role:', profile.role)
+
     // Apply status filter
     if (status === 'active') {
+      console.log('[/api/users] DEBUG - Filtering for ACTIVE users only')
       query = query.eq('is_active', true)
-    } else if (status === 'pending') {
+    } else if (status === 'pending' || status === 'inactive') {
+      console.log('[/api/users] DEBUG - Filtering for INACTIVE users only')
       query = query.eq('is_active', false)
+    } else {
+      console.log('[/api/users] DEBUG - No status filter applied, showing ALL users')
     }
+    // If status is 'all' or undefined, don't filter by is_active (show all users)
 
     // Apply role filter
     if (role) {
@@ -73,16 +92,57 @@ export async function GET(request: NextRequest) {
     }
 
     // Role-based filtering
+    const allDepartments = searchParams.get('all_departments') === 'true'
+    
     if (profile.role === 'admin' || profile.role === 'staff_admin') {
-      query = query.eq('department_id', profile.department_id)
-    } else if (departmentId && profile.role === 'super_admin') {
-      query = query.eq('department_id', departmentId)
+      // Admin/Staff Admin: filter to their department UNLESS all_departments flag is set (for dashboard charts)
+      if (!allDepartments && !departmentId) {
+        query = query.eq('department_id', profile.department_id)
+      } else if (departmentId) {
+        query = query.eq('department_id', departmentId)
+      }
+    } else if (profile.role === 'super_admin') {
+      // Super admin can see all users, but apply department filter if provided
+      if (departmentId) {
+        query = query.eq('department_id', departmentId)
+      }
+    } else if (profile.role === 'project_leader') {
+      // For project leaders, show only users they've worked with (assigned subtasks to)
+      // Get users from subtask assignments for tasks the project leader is assigned to
+      const { data: assignedUserIds, error: assignedError } = await supabaseAdmin
+        .from('subtasks')
+        .select(`
+          assigned_to,
+          task:tasks!subtasks_task_id_fkey!inner(
+            id,
+            task_assignees!inner(user_id)
+          )
+        `)
+        .eq('task.task_assignees.user_id', user.id)
+        .not('assigned_to', 'is', null)
+      
+      if (!assignedError && assignedUserIds && assignedUserIds.length > 0) {
+        // Get unique user IDs that have been assigned subtasks by this project leader
+        const uniqueUserIds = [...new Set(assignedUserIds.map(s => s.assigned_to).filter(Boolean))]
+        // Include the project leader themselves
+        uniqueUserIds.push(user.id)
+        
+        const idsFilter = `(${uniqueUserIds.join(',')})`
+        query = query.filter('id', 'in', idsFilter)
+      } else {
+        // No assignments found, show only the project leader themselves
+        query = query.eq('id', user.id)
+      }
     }
 
     // Apply pagination
     query = query.range(offset, offset + limit - 1)
 
     const { data: users, error, count } = await query
+
+    // DEBUG: Log query results
+    console.log('[/api/users] DEBUG - Query returned', users?.length, 'users, total count:', count)
+    console.log('[/api/users] DEBUG - Users is_active values:', users?.map(u => ({ id: u.id, name: u.full_name, is_active: u.is_active })))
 
     if (error) {
       console.error('Users fetch error:', error)
@@ -283,6 +343,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ 
         error: 'Missing required fields: firstName, lastName, email, role, departmentId' 
       }, { status: 400 })
+    }
+
+    // Staff admin can only create project_leader and team_member roles
+    if (profile.role === 'staff_admin' && !['project_leader', 'team_member'].includes(role)) {
+      return NextResponse.json({ 
+        error: 'Staff admins can only create Project Leader and Team Member accounts' 
+      }, { status: 403 })
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/

@@ -42,7 +42,7 @@ Login and receive access token.
       "firstName": "John",
       "lastName": "Doe",
       "role": "admin",
-      "department": "IT"
+      "department": "ITT"
     },
     "accessToken": "jwt-token",
     "expiresIn": 86400

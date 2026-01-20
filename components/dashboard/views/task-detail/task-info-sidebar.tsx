@@ -58,6 +58,8 @@ interface TaskInfoSidebarProps {
     completedSubtasks: number
     totalSubtasks: number
     canEditTask: boolean
+    canEditTaskFully: boolean  // For due date, priority, assignees (excludes project leaders)
+    currentUserRole: string
     isUpdating: boolean
     onStatusChange: (status: string) => void
     onPriorityChange: (priority: string) => void
@@ -73,6 +75,8 @@ export function TaskInfoSidebar({
     completedSubtasks,
     totalSubtasks,
     canEditTask,
+    canEditTaskFully,
+    currentUserRole,
     isUpdating,
     onStatusChange,
     onPriorityChange,
@@ -80,16 +84,17 @@ export function TaskInfoSidebar({
     onAssignUser,
     onUnassignUser,
 }: TaskInfoSidebarProps) {
+    const isTeamMember = currentUserRole === 'team_member'
     return (
         <div className="w-80 border-l border-border p-4 space-y-5 overflow-auto bg-muted/5">
-            {/* Status */}
+            {/* Status - Team members cannot change status directly */}
             <div>
                 <Label className="text-xs text-muted-foreground uppercase tracking-wider font-bold">Status</Label>
                 <div className="relative">
                     <Select
                         defaultValue={task.status}
                         onValueChange={onStatusChange}
-                        disabled={isUpdating}
+                        disabled={isUpdating || isTeamMember}
                     >
                         <SelectTrigger className="mt-2 bg-background border-border/50">
                             <SelectValue />
@@ -125,10 +130,10 @@ export function TaskInfoSidebar({
 
             <Separator className="opacity-50" />
 
-            {/* Due Date */}
+            {/* Due Date - Only full editors can change (not project leaders) */}
             <div>
                 <Label className="text-xs text-muted-foreground uppercase tracking-wider font-bold">Due Date</Label>
-                {canEditTask ? (
+                {canEditTaskFully ? (
                     <Popover>
                         <PopoverTrigger asChild>
                             <Button
@@ -161,13 +166,13 @@ export function TaskInfoSidebar({
                 )}
             </div>
 
-            {/* Priority */}
+            {/* Priority - Only full editors and admins can change (not project leaders or team members) */}
             <div>
                 <Label className="text-xs text-muted-foreground uppercase tracking-wider font-bold">Priority</Label>
                 <Select
                     defaultValue={task.priority}
                     onValueChange={onPriorityChange}
-                    disabled={isUpdating}
+                    disabled={isUpdating || !canEditTaskFully}
                 >
                     <SelectTrigger className="mt-2 bg-background border-border/50">
                         <SelectValue />
@@ -215,7 +220,7 @@ export function TaskInfoSidebar({
                         </div>
                     )}
 
-                    {/* Assignees */}
+                    {/* Assignees - Project leaders CAN manage assignees (their main role) */}
                     <div>
                         <div className="flex items-center justify-between mb-2">
                             <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Assignees</span>

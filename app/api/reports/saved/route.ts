@@ -106,6 +106,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    console.log('[SavedReports] Creating report:', body.name, 'for user:', user.id)
+
     const { data: newReport, error } = await supabaseAdmin
       .from('saved_reports')
       .insert({
@@ -120,9 +122,11 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('Create saved report error:', error)
+      console.error('[SavedReports] Create report error:', error)
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
+
+    console.log('[SavedReports] Report created successfully:', newReport.id)
 
     return NextResponse.json(newReport, { status: 201 })
   } catch (error) {

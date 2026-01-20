@@ -23,7 +23,7 @@ export async function GET(
         *,
         category:task_categories(id, name, color, icon),
         department:departments(id, code, name),
-        created_by_user:users!tasks_created_by_fkey(id, first_name, last_name, full_name, avatar_url),
+        created_by_user:users!tasks_created_by_fkey(id, first_name, last_name, full_name, avatar_url, role, lecturer_type),
         academic_year:academic_years(id, label),
         subject:subjects(id, code, name),
         assignees:task_assignees(
@@ -39,8 +39,8 @@ export async function GET(
           chain_depth,
           parent_assignment_id,
           assigned_by,
-          user:users!task_assignees_user_id_fkey(id, first_name, last_name, full_name, avatar_url, role),
-          assigned_by_user:users!task_assignees_assigned_by_fkey(id, first_name, last_name, full_name)
+          user:users!task_assignees_user_id_fkey(id, first_name, last_name, full_name, avatar_url, role, lecturer_type, department:departments!users_department_id_fkey(id, code, name)),
+          assigned_by_user:users!task_assignees_assigned_by_fkey(id, first_name, last_name, full_name, role)
         ),
         subtasks(
           id,
@@ -158,19 +158,49 @@ export async function PATCH(
       return NextResponse.json({ error: 'Task not found' }, { status: 404 })
     }
 
-    // Permission check
-    const canEdit = 
+    // Check if user is assigned to this task (for project leader permission)
+    const { data: assignment } = await supabaseAdmin
+      .from('task_assignees')
+      .select('id')
+      .eq('task_id', id)
+      .eq('user_id', user.id)
+      .single()
+
+    const isAssignedToTask = !!assignment
+    const isProjectLeaderAssigned = profile?.role === 'project_leader' && isAssignedToTask
+
+    // Full edit permission (can change due_date, priority, assignees)
+    const canEditFully = 
       profile?.role === 'super_admin' ||
       (profile?.role === 'admin' && existingTask.department_id === profile.department_id) ||
       existingTask.created_by === user.id
 
-    if (!canEdit) {
+    // Limited edit permission (can only change description)
+    const canEditLimited = isProjectLeaderAssigned
+
+    if (!canEditFully && !canEditLimited) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    // Build update object with only allowed fields
-    const allowedFields = ['title', 'description', 'priority', 'status', 'due_date', 'progress_percentage', 'labels']
+    // Build update object with only allowed fields based on permission level
+    const fullEditFields = ['title', 'description', 'priority', 'status', 'due_date', 'progress_percentage', 'labels']
+    // Project leaders can edit description (assignees are handled separately via assign/unassign endpoints)
+    const limitedEditFields = ['description']
+    
+    const allowedFields = canEditFully ? fullEditFields : limitedEditFields
     const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    
+    // Check if project leader is trying to edit restricted fields
+    if (!canEditFully) {
+      const restrictedFields = fullEditFields.filter(f => !limitedEditFields.includes(f))
+      const attemptedRestrictedFields = restrictedFields.filter(f => body[f] !== undefined)
+      if (attemptedRestrictedFields.length > 0) {
+        return NextResponse.json(
+          { error: `Project leaders cannot modify: ${attemptedRestrictedFields.join(', ')}` },
+          { status: 403 }
+        )
+      }
+    }
     
     for (const field of allowedFields) {
       if (body[field] !== undefined) {

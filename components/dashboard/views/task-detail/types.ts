@@ -106,7 +106,33 @@ export function buildAssignmentTree(assignees: any[], task: any): TaskAssignment
   const map = new Map<string, TaskAssignment>()
   const roots: TaskAssignment[] = []
 
-  // First pass: Create all nodes
+  // Add task creator as the first node in the chain
+  if (task.created_by_user) {
+    const creatorNode: TaskAssignment = {
+      id: `creator-${task.created_by}`,
+      taskId: task.id,
+      userId: task.created_by,
+      userName: task.created_by_user.full_name || 'Unknown',
+      userRole: (task.created_by_user.role as any) || "admin",
+      userDepartment: (task.department?.code as any) || "ITT",
+      lecturerType: task.created_by_user.lecturer_type,
+      status: 'completed' as any, // Creator is always "active"
+      assignedBy: null,
+      assignedByName: 'System',
+      assignedByRole: "super_admin",
+      assignedAt: task.created_at,
+      completedAt: null,
+      parentAssignmentId: null,
+      canDelegate: true,
+      individualProgress: 100,
+      chainDepth: 0,
+      childAssignments: [],
+      isCreator: true, // Flag to identify as creator
+    }
+    roots.push(creatorNode)
+  }
+
+  // First pass: Create all assignee nodes
   assignees.forEach(a => {
     map.set(a.id, {
       id: a.id,
@@ -114,18 +140,20 @@ export function buildAssignmentTree(assignees: any[], task: any): TaskAssignment
       userId: a.user.id,
       userName: a.user.full_name,
       userRole: (a.user.role as any) || "team_member",
-      userDepartment: (task.department?.code as any) || "IT",
+      userDepartment: a.user.department?.code || (task.department?.code as any) || "ITT",
+      lecturerType: a.user.lecturer_type,
       status: a.status as any,
       assignedBy: a.assigned_by,
       assignedByName: a.assigned_by_user?.full_name || "Unknown",
-      assignedByRole: "admin",
+      assignedByRole: a.assigned_by_user?.role || "admin",
       assignedAt: a.assigned_at,
       completedAt: a.completed_at,
       parentAssignmentId: a.parent_assignment_id,
       canDelegate: a.can_delegate,
       individualProgress: a.individual_progress,
       chainDepth: a.chain_depth,
-      childAssignments: []
+      childAssignments: [],
+      isCreator: false,
     })
   })
 
@@ -136,7 +164,12 @@ export function buildAssignmentTree(assignees: any[], task: any): TaskAssignment
       const parent = map.get(a.parent_assignment_id)!
       parent.childAssignments!.push(node)
     } else {
-      roots.push(node)
+      // Root assignees become children of the creator node
+      if (roots.length > 0 && roots[0].isCreator) {
+        roots[0].childAssignments!.push(node)
+      } else {
+        roots.push(node)
+      }
     }
   })
 

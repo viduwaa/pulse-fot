@@ -1,16 +1,15 @@
-"use client"
-
 import {
     ArrowLeft,
-    Edit2,
     AlertCircle,
     Clock,
     CheckCircle2,
     Loader2,
     Zap,
+    Users,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { RefreshButton } from "@/components/ui/refresh-button"
 import { cn } from "@/lib/utils"
 import { priorityColors } from "./types"
 
@@ -54,6 +53,7 @@ interface TaskHeaderProps {
         is_delayed?: boolean
         status?: string
         due_date?: string
+        team?: { name: string } | null
         created_by_user?: { full_name: string } | null
         created_at: string
     }
@@ -62,7 +62,8 @@ interface TaskHeaderProps {
     isUpdating: boolean
     canEditTask: boolean
     onBack: () => void
-    onEditClick: () => void
+    onRefresh: () => void
+    isRefreshing: boolean
 }
 
 export function TaskHeader({
@@ -72,7 +73,8 @@ export function TaskHeader({
     isUpdating,
     canEditTask,
     onBack,
-    onEditClick,
+    onRefresh,
+    isRefreshing,
 }: TaskHeaderProps) {
     const headerStyle = STATUS_HEADER_STYLES[taskStatusColor] || STATUS_HEADER_STYLES.ongoing
     const statusBadge = STATUS_BADGE_STYLES[taskStatusColor] || STATUS_BADGE_STYLES.ongoing
@@ -94,22 +96,27 @@ export function TaskHeader({
                         <Badge variant="outline" className="capitalize text-xs">
                             {task.category?.name || 'Uncategorized'}
                         </Badge>
-                        {/* Status badge - reactive to taskStatusColor */}
                         <Badge variant="outline" className={cn("text-xs font-medium", statusBadge.className)}>
                             <StatusIcon className="w-3 h-3 mr-1" />
                             {statusBadge.label}
                         </Badge>
+                        {task.team && (
+                            <Badge variant="outline" className="text-xs bg-indigo-500/5 text-indigo-500 border-indigo-500/20">
+                                <Users className="w-3 h-3 mr-1 text-indigo-500" />
+                                {task.team.name}
+                            </Badge>
+                        )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-1.5">
                         Created by {task.created_by_user?.full_name || 'Unknown'} • {new Date(task.created_at).toLocaleDateString()}
                     </p>
                 </div>
-                {canEditTask && (
-                    <Button variant="outline" size="sm" onClick={onEditClick} className="shrink-0 gap-2">
-                        <Edit2 className="w-4 h-4" />
-                        Edit
-                    </Button>
-                )}
+                <RefreshButton
+                    onRefresh={onRefresh}
+                    isRefreshing={isRefreshing}
+                    tooltip="Refresh task data"
+                    size="md"
+                />
             </div>
         </div>
     )
